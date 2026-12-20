@@ -185,7 +185,6 @@ function newSession(grade) {
     lockCode: makeLockCode(),
     status: "lobby",      // lobby -> playing -> ended
     createdAt: Date.now(),
-    perms: buildPerms(grade),   // סדר מעורבב של התשובות לכל שאלה, כדי שהתשובה הנכונה לא תהיה תמיד באותו מקום
     players: {},          // pid -> { name, joinedAt, solved:[bool x5], progress:[מספר שאלות שנפתרו לכל חדר], attempts, rank }
     finished: []          // pids לפי סדר סיום
   };
@@ -220,12 +219,13 @@ function buildPerms(grade) {
   return perms;
 }
 // מחזיר לכל מיקום תצוגה את האפשרות המקורית. בלי סדר שמור (משחק ישן) הסדר נשאר כמו שהוא
-function permOf(s, i, j) {
-  return (s.perms && s.perms[`${i}-${j}`]) || [...Array(GRADES[s.grade].rooms[i].qs[j].o.length).keys()];
+function permOf(p, grade, i, j) {
+  return (p.perms && p.perms[`${i}-${j}`]) || [...Array(GRADES[grade].rooms[i].qs[j].o.length).keys()];
 }
-function newPlayer(name) {
+function newPlayer(name, grade) {
   return {
     name,
+    perms: buildPerms(grade),   // סדר תשובות אישי לכל תלמיד, כך שלכל אחד יש סדר שונה
     joinedAt: Date.now(),
     solved: Array(ROOM_COUNT).fill(false),
     progress: Array(ROOM_COUNT).fill(0),
@@ -254,13 +254,15 @@ function publicView(s, pid) {
     gradeName: g.name,
     joinCode: s.status === "lobby" ? s.joinCode : undefined,
     totalQuestions: total,
-    rooms: g.rooms.map((r, i) => ({
-      icon: r.icon, title: r.title, story: r.story,
-      qs: r.qs.map((qq, j) => ({ q: qq.q, o: permOf(s, i, j).map(k => qq.o[k]) }))
+    rooms: g.rooms.map(r => ({
+      icon: r.icon, title: r.title, story: r.story, count: r.qs.length
     })),
     players,
     me: p ? {
       name: p.name,
+      rooms: g.rooms.map((r, i) => ({
+        qs: r.qs.map((qq, j) => ({ q: qq.q, o: permOf(p, s.grade, i, j).map(k => qq.o[k]) }))
+      })),
       solved: p.solved,
       progress: p.progress,
       answered: p.progress.reduce((a, b) => a + b, 0),
@@ -349,7 +351,7 @@ async function handle(event) {
       let pid = body.pid && s.players[body.pid] ? body.pid : null;
       if (!pid) {
         pid = randomUUID();
-        s.players[pid] = newPlayer(name);
+        s.players[pid] = newPlayer(name, s.grade);
       } else {
         s.players[pid].name = name;
       }
@@ -371,7 +373,7 @@ async function handle(event) {
       if (!question) return json(400, { error: "שאלה לא קיימת" });
 
       // התשובה שנבחרה היא מיקום בתצוגה. ממירים למיקום המקורי כדי לבדוק נכון
-      const orig = permOf(s, room, qi)[Number(body.choice)];
+      const orig = permOf(p, s.grade, room, qi)[Number(body.choice)];
       if (orig === question.a) {
         p.progress[room] = qi + 1;
         const roomDone = p.progress[room] >= r.qs.length;

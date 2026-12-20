@@ -353,7 +353,7 @@ function roomView() {
   const cur = solved.findIndex(x => !x);
   const room = pub.rooms[cur];
   const qi = progress[cur];
-  const qq = room.qs[qi];
+  const qq = pub.me.rooms[cur].qs[qi];
   const key = cur + "-" + qi;
   if (key !== wrongKey) { wrong = new Set(); wrongKey = key; }
 
@@ -385,7 +385,7 @@ function roomView() {
     <div class="rooms-bar">${dots}</div>
     <div class="digits">${slots}</div>
     ${fb ? "" : `<div class="story"><span class="tag">חדר ${cur + 1} מתוך ${pub.rooms.length} ${room.icon}</span><h2>${escapeHtml(room.title)}</h2>${qi === 0 ? `<p>${escapeHtml(room.story)}</p>` : ""}</div>
-    <div class="qcount">שאלה ${qi + 1} מתוך ${room.qs.length} בחדר הזה</div>
+    <div class="qcount">שאלה ${qi + 1} מתוך ${room.count} בחדר הזה</div>
     <p class="q">${escapeHtml(qq.q)}</p>
     <div class="opts">${opts}</div>`}
     ${fbHTML}
