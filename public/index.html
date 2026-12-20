@@ -111,6 +111,7 @@ footer{color:#9fb0d6;text-align:center;font-size:.85rem;margin-top:22px}
 html{-webkit-text-size-adjust:100%}
 button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;-webkit-user-select:none;user-select:none;outline:none}
 button:focus-visible{outline:2px solid #6366f1;outline-offset:2px}
+#lockSlots .dslot.on{animation:none}
 /* במכשירי מגע, בלי "ריחוף" קבוע אחרי לחיצה (זה מה שגרם לסימון הסגול) */
 @media (hover:none){
   .opt:hover:not(:disabled){border-color:var(--line);background:#fff}
@@ -258,6 +259,16 @@ async function refreshAll(force) {
 /* ---------- תצוגה ---------- */
 let lastHtml = "";
 let justWrong = null;
+// מסך המנעול מתעדכן רק בתוך התאים עצמם, בלי לבנות את הדף מחדש בכל לחיצה
+function fillLockSlots() {
+  const el = document.getElementById("lockSlots");
+  if (el) el.innerHTML = [0, 1, 2, 3, 4].map(i => `<div class="dslot ${lockGuess[i] ? "on" : ""}">${lockGuess[i] || ""}</div>`).join("");
+}
+function updateLock() {
+  fillLockSlots();
+  const e = document.getElementById("lockErr");
+  if (e) e.textContent = lockErr;
+}
 let renderPending = false;
 function render() {
   setNav();
@@ -273,6 +284,7 @@ function render() {
     lastHtml = html;
     $app.innerHTML = html;
     bindDynamic();
+    fillLockSlots();
     if (lockShake) { const d = document.querySelector(".digits-lock"); if (d) d.classList.add("shake"); }
     window.scrollTo(0, scroll);
   }
@@ -381,7 +393,6 @@ function roomView() {
 }
 
 function unlockView() {
-  const slots = [0, 1, 2, 3, 4].map(i => `<div class="dslot ${lockGuess[i] ? "on" : ""}">${lockGuess[i] || ""}</div>`).join("");
   const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-key="${k}">${k}</button>`).join("");
   return `
   <section class="card">
@@ -390,7 +401,7 @@ function unlockView() {
     <p class="lead">עכשיו צריך לגלות את הקוד מהספרות שקיבלתם, לפי הסדר של החדרים.</p>
     <div class="digits">${pub.me.digits.map((d, i) => `<div><div class="dslot on">${d}</div><div class="dlabel">חדר ${i + 1}</div></div>`).join("")}</div>
     <p class="lead" style="text-align:center;margin-top:18px">הקוד הסופי:</p>
-    <div class="digits digits-lock">${slots}</div>
+    <div class="digits digits-lock" id="lockSlots"></div>
     <div class="pad">
       ${keys}
       <button data-key="del" aria-label="מחיקה">⌫</button>
@@ -583,7 +594,7 @@ async function onPin() {
 }
 
 async function lockKey(k) {
-  if (k === "del") { lockGuess = lockGuess.slice(0, -1); render(); return; }
+  if (k === "del") { lockGuess = lockGuess.slice(0, -1); updateLock(); return; }
   if (k === "go") {
     if (lockGuess.length !== 5) { lockErr = "צריך 5 ספרות"; render(); return; }
     try {
@@ -593,7 +604,7 @@ async function lockKey(k) {
     } catch (e) { lockErr = e.message; render(); }
     return;
   }
-  if (lockGuess.length < 5) { lockGuess += k; lockErr = ""; render(); }
+  if (lockGuess.length < 5) { lockGuess += k; lockErr = ""; updateLock(); }
 }
 
 async function adminAction(a) {
