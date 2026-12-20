@@ -1,6 +1,7 @@
 // שרת קטן לחדר הבריחה: שומר את המשחק המשותף ב-Netlify Blobs.
 // התשובות נבדקות כאן בשרת, כך שהתלמידים לא רואים את התשובות הנכונות.
 import { getStore } from "@netlify/blobs";
+import { randomUUID, randomFillSync } from "node:crypto";
 
 /* ===================== תוכן לפי כיתה ===================== */
 // לכל חדר: שאלה אחת, 4 אפשרויות, a = מספר התשובה הנכונה (מתחיל מ-0), why = הסבר שמוצג אחרי תשובה נכונה.
@@ -90,7 +91,7 @@ const store = () => getStore("escape-room");
 
 function rand(n, alphabet) {
   const b = new Uint32Array(n);
-  crypto.getRandomValues(b);
+  randomFillSync(b);
   return Array.from(b, v => alphabet[v % alphabet.length]).join("");
 }
 function makeLockCode() {
@@ -101,7 +102,7 @@ function makeLockCode() {
 }
 function newSession(grade) {
   return {
-    id: crypto.randomUUID(),
+    id: randomUUID(),
     grade: Number(grade),
     joinCode: rand(6, JOIN_ALPHABET),
     lockCode: makeLockCode(),
@@ -217,7 +218,7 @@ async function handle(event) {
 
       let pid = body.pid && s.players[body.pid] ? body.pid : null;
       if (!pid) {
-        pid = crypto.randomUUID();
+        pid = randomUUID();
         s.players[pid] = { name, joinedAt: Date.now(), solved: [false, false, false, false, false], rank: null };
       } else {
         s.players[pid].name = name;
