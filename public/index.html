@@ -95,6 +95,11 @@ label{display:block;font-weight:700;margin:14px 0 6px}
 .pbar{flex:0 0 120px;height:10px;border-radius:99px;background:#e6ebf5;overflow:hidden}
 .pbar > span{display:block;height:100%;background:var(--primary);transition:width .6s ease}
 .pct{flex:0 0 52px;text-align:center;font-weight:700;color:var(--muted);direction:ltr}
+.pdetail{width:100%;border-top:1px solid #e6ebf5;margin-top:6px;padding-top:8px}
+.plog{display:grid;gap:4px;max-height:260px;overflow:auto;font-size:.9rem}
+.logrow{padding:4px 8px;border-radius:8px;background:#f8fafc}
+.logrow.good{background:#ecfdf5}.logrow.bad{background:#fff1f2}
+.logrow em{color:#64748b;font-style:normal}
 .finish{background:#ecfdf5;color:var(--ok2);border:1px solid #a7f3d0;border-radius:8px;padding:2px 10px;font-weight:700;font-size:.85rem;white-space:nowrap}
 .bigcode{font-size:2.8rem;font-weight:900;letter-spacing:8px;direction:ltr;text-align:center;background:var(--soft);border:1.5px dashed #a5b4fc;border-radius:16px;padding:12px;margin:10px 0 4px}
 .bigcode.lock{background:#fdf2f8;border-color:#f9a8d4;color:#9d174d}
@@ -522,11 +527,20 @@ function adminBoardHTML(st) {
   return `<div class="board">` + st.players.map((p, i) => {
     const solved = p.solved.filter(Boolean).length;
     const medal = p.rank ? (medals[p.rank - 1] || `#${p.rank}`) : (i + 1);
-    return `<div class="prow">
+    const open = openPid === p.pid;
+    const log = (p.log || []).slice().reverse();
+    const detail = open ? `<div class="pdetail">
+      <div class="plog">${log.length ? log.map(e => `<div class="logrow ${e.ok ? "good" : "bad"}"><span>${e.ok ? "✓" : "✗"}</span> <b>${escapeHtml(e.room)}</b>: ${escapeHtml(e.q)} <em>(${escapeHtml(e.picked)})</em></div>`).join("") : `<p class="empty">עוד לא נענו שאלות.</p>`}</div>
+      <div class="row" style="margin-top:8px">${kickPid === p.pid
+        ? `<button class="btn" data-kick="${escapeHtml(p.pid)}" style="background:#be123c">לחצו שוב לאישור הסרה</button>`
+        : `<button class="btn ghost" data-kick-ask="${escapeHtml(p.pid)}">הסר מהמשחק</button>`}</div>
+    </div>` : "";
+    return `<div class="prow" data-open="${escapeHtml(p.pid)}" style="cursor:pointer;flex-wrap:wrap">
       <div class="medal">${medal}</div>
       <div class="pname">${escapeHtml(p.name)}${p.rank ? ` <span class="finish">🔓 סיים</span>` : ""}</div>
       <div class="pct" title="חדרים שנפתחו">${solved}/5</div>
       <div class="pct" title="ניסיונות שגויים">✗ ${p.attempts || 0}</div>
+      ${detail}
     </div>`;
   }).join("") + `</div>`;
 }
@@ -552,6 +566,22 @@ function bindDynamic() {
   if (pinBtn) pinBtn.onclick = onPin;
   document.querySelectorAll("[data-grade]").forEach(b => b.onclick = () => { pickedGrade = Number(b.dataset.grade); confirmReset = false; render(); });
   document.querySelectorAll("[data-admin]").forEach(b => b.onclick = () => adminAction(b.dataset.admin));
+  document.querySelectorAll("[data-open]").forEach(r => r.onclick = (e) => {
+    if (e.target.closest("button")) return;
+    openPid = openPid === r.dataset.open ? "" : r.dataset.open; kickPid = ""; render();
+  });
+  document.querySelectorAll("[data-kick-ask]").forEach(b => b.onclick = (e) => { e.stopPropagation(); kickPid = b.dataset.kickAsk; render(); });
+  document.querySelectorAll("[data-kick]").forEach(b => b.onclick = (e) => { e.stopPropagation(); kickPlayer(b.dataset.kick); });
+}
+
+async function kickPlayer(pid) {
+  adminErr = "";
+  try {
+    await api("POST", { action: "kick", pid }, true);
+    openPid = ""; kickPid = "";
+    await refreshAdmin();
+  } catch (e) { adminErr = e.message; }
+  render();
 }
 
 async function onJoin() {
@@ -597,6 +627,8 @@ async function onAnswer(choice) {
   }
 }
 
+let openPid = "";
+let kickPid = "";
 let pinValue = "";
 // יציאה מהמשחק הנוכחי: מוחקים את הזיהוי של התלמיד במכשיר ומחזירים למסך הכניסה
 async function onLeave() {
