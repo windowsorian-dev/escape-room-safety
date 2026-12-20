@@ -247,6 +247,7 @@ export const handler = async (event) => {
     return json(400, { error: "פעולה לא מוכרת" });
   } catch (err) {
     console.error(err);
-    return json(500, { error: "שגיאה בשרת, נסו שוב" });
+    // מציגים את הסיבה האמיתית כדי שאפשר יהיה לאבחן בלי לחפש בלוגים
+    return json(500, { error: "שגיאה בשרת: " + (err && err.message ? err.message : String(err)) });
   }
 };

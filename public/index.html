@@ -152,8 +152,12 @@ async function refreshPublic() {
 }
 async function refreshAdmin() {
   if (!adminPin) return;
-  try { adm = await api("GET", null, true); adminOk = true; }
-  catch(e) { adminOk = false; adminErr = "קוד מנהל שגוי"; adminPin = ""; sessionStorage.removeItem("escape-admin-pin"); }
+  try { adm = await api("GET", null, true); adminOk = true; adminErr = ""; }
+  catch(e) {
+    // רק קוד שגוי מאפס את הכניסה. שגיאת שרת מוצגת כמו שהיא
+    if (e.message === "קוד מנהל שגוי") { adminOk = false; adminPin = ""; sessionStorage.removeItem("escape-admin-pin"); adminErr = "קוד מנהל שגוי"; }
+    else { adminErr = e.message; }
+  }
 }
 
 /* ---------- ניווט ---------- */
