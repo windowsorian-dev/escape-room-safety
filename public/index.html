@@ -243,6 +243,8 @@ function setNav() {
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("on", b.dataset.go === "#" + route()));
 }
 window.addEventListener("hashchange", () => { setNav(); refreshAll(true); });
+// כפתורי הניווט נמצאים מחוץ לאזור המסך, ולכן מחברים להם את הפעולה פעם אחת כאן
+document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => { location.hash = b.dataset.go; });
 // כשיוצאים משדה הקלדה, מעדכנים את המסך אם נדחה עדכון בזמן ההקלדה
 $app.addEventListener("focusout", () => {
   if (renderPending) setTimeout(() => { if (renderPending) render(); }, 300);
