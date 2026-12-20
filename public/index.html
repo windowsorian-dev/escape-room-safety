@@ -433,6 +433,7 @@ function finishedView() {
     <p class="lead">פתחתם את הכספת!</p>
     ${statsHTML()}
     <div class="box" style="text-align:start"><strong>לוח התוצאות:</strong>${playersHTML(pub.players, pub.totalQuestions)}</div>
+    <div class="row"><button class="btn ghost" id="leaveBtn">כניסה למשחק אחר</button></div>
   </section>`;
 }
 
@@ -443,6 +444,7 @@ function endedView() {
     <h2>תודה שהשתתפתם! 👏</h2>
     <p class="lead">המורה סיים את המשחק.</p>
     ${pub.me ? statsHTML() : ""}
+    <div class="row"><button class="btn ghost" id="leaveBtn">כניסה למשחק אחר</button></div>
     <div class="box">${playersHTML(pub.players, pub.totalQuestions)}</div>
   </section>`;
 }
@@ -534,6 +536,8 @@ function bindDynamic() {
   document.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => onAnswer(Number(b.dataset.opt)));
   const nx = document.getElementById("fbNext");
   if (nx) nx.onclick = onNext;
+  const lv = document.getElementById("leaveBtn");
+  if (lv) lv.onclick = onLeave;
   document.querySelectorAll("[data-key]").forEach(b => b.onclick = () => lockKey(b.dataset.key));
 
   const pinEl = document.getElementById("pin");
@@ -586,6 +590,17 @@ async function onAnswer(choice) {
 }
 
 let pinValue = "";
+// יציאה מהמשחק הנוכחי: מוחקים את הזיהוי של התלמיד במכשיר ומחזירים למסך הכניסה
+async function onLeave() {
+  pid = null;
+  localStorage.removeItem("escape-pid");
+  joinForm = { code: "", name: "" };
+  joinErr = "";
+  lockGuess = ""; lockErr = ""; fb = null;
+  await refreshPublic();
+  render();
+}
+
 async function onNext() {
   fb = null;
   await refreshPublic();
