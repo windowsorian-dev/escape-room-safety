@@ -112,11 +112,10 @@ function newSession(grade) {
   };
 }
 function json(statusCode, obj) {
-  return {
-    statusCode,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-    body: JSON.stringify(obj)
-  };
+  return new Response(JSON.stringify(obj), {
+    status: statusCode,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+  });
 }
 function isAdmin(headers) {
   const pin = (headers && (headers["x-admin-pin"] || headers["X-Admin-Pin"])) || "";
@@ -159,7 +158,20 @@ function adminView(s) {
 }
 
 /* ===================== נקודת כניסה ===================== */
-export const handler = async (event) => {
+// פונקציית Netlify בגרסה 2: Netlify Blobs מוגדר אוטומטית בה
+export const config = { path: "/api" };
+
+export default async (req) => {
+  const event = {
+    httpMethod: req.method,
+    queryStringParameters: Object.fromEntries(new URL(req.url).searchParams),
+    headers: Object.fromEntries(req.headers),
+    body: await req.text()
+  };
+  return handle(event);
+};
+
+async function handle(event) {
   try {
     const s = await store().get(KEY, { type: "json" });
 
