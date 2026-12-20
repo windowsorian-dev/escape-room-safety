@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>חדר הבריחה: הקוד הבטוח</title>
+<style>
+:root{--bg1:#1b1048;--bg2:#0b2a4a;--card:#fff;--ink:#1f1a3d;--muted:#6b6792;--pink:#ff5fa2;--yellow:#ffc53d;--green:#24c77a;--blue:#4aa8ff;--red:#ff4d5e;--r:24px}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:"Segoe UI",Arial,"Helvetica Neue",sans-serif;color:var(--ink);background:radial-gradient(900px 600px at 90% -10%,#3b2a8a 0%,transparent 60%),radial-gradient(800px 600px at -10% 110%,#0d5c7a 0%,transparent 60%),linear-gradient(160deg,var(--bg1),var(--bg2));background-attachment:fixed;line-height:1.6}
+.wrap{max-width:820px;margin:0 auto;padding:18px 16px 48px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#fff}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:54px;height:54px;border-radius:18px;display:grid;place-items:center;font-size:1.8rem;background:linear-gradient(135deg,var(--yellow),var(--pink));box-shadow:0 10px 24px rgba(255,95,162,.4);animation:bob 3s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-3px) rotate(-3deg)}}
+h1{font-size:1.35rem;margin:0;line-height:1.2}
+.sub{margin:0;opacity:.8;font-size:.92rem}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+.nav-btn{font:inherit;font-weight:800;color:#fff;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.2);border-radius:14px;padding:8px 14px;min-height:42px;cursor:pointer}
+.nav-btn.on{background:#fff;color:var(--ink)}
+.card{background:var(--card);border-radius:var(--r);padding:24px 22px;margin-top:18px;box-shadow:0 20px 50px rgba(0,0,0,.3);animation:pop .45s cubic-bezier(.2,.9,.3,1.2) both}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.tag{display:inline-block;background:var(--yellow);color:#3a2a00;font-weight:900;border-radius:99px;padding:4px 12px;font-size:.85rem}
+h2{font-size:1.55rem;margin:10px 0 6px;line-height:1.3}
+.lead{color:var(--muted);margin:4px 0 0;font-size:1.02rem}
+.box{background:#f4f1ff;border-radius:18px;padding:14px 16px;margin-top:14px}
+.story{background:#eaf6ff;border-radius:18px;padding:14px 16px;margin-top:14px;border-inline-start:6px solid var(--blue)}
+label{display:block;font-weight:800;margin:14px 0 6px}
+.field{width:100%;font:inherit;font-size:1.2rem;padding:14px 16px;border-radius:16px;border:3px solid #e0dbff;background:#fff;color:var(--ink);outline:none}
+.field:focus{border-color:var(--blue)}
+.field.code{letter-spacing:6px;text-align:center;direction:ltr;text-transform:uppercase;font-weight:900}
+.btn{font:inherit;font-weight:900;border:0;border-radius:18px;padding:14px 24px;min-height:56px;font-size:1.08rem;cursor:pointer;color:#2b1700;background:linear-gradient(135deg,var(--yellow),#ff9f1c);box-shadow:0 10px 0 #d97706,0 14px 24px rgba(0,0,0,.2);transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(6px);box-shadow:0 4px 0 #d97706}
+.btn.pink{background:linear-gradient(135deg,var(--pink),#ff3d7f);color:#fff;box-shadow:0 10px 0 #b8245a,0 14px 24px rgba(0,0,0,.2)}
+.btn.pink:active{box-shadow:0 4px 0 #b8245a}
+.btn.blue{background:linear-gradient(135deg,var(--blue),#2b7fe0);color:#fff;box-shadow:0 10px 0 #1d5fb0,0 14px 24px rgba(0,0,0,.2)}
+.btn.blue:active{box-shadow:0 4px 0 #1d5fb0}
+.btn.green{background:linear-gradient(135deg,var(--green),#12a062);color:#fff;box-shadow:0 10px 0 #0c7a4a,0 14px 24px rgba(0,0,0,.2)}
+.btn.green:active{box-shadow:0 4px 0 #0c7a4a}
+.btn.ghost{background:#fff;color:var(--ink);box-shadow:0 6px 0 #d6d1f0}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:18px}
+.err{color:var(--red);font-weight:800;text-align:center;min-height:1.5em;margin-top:10px}
+.ok{color:#0c7a4a;font-weight:800;text-align:center;min-height:1.5em;margin-top:10px}
+/* room */
+.rooms-bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.dot{width:46px;height:46px;border-radius:16px;display:grid;place-items:center;font-weight:900;font-size:1.1rem;background:#eee;color:var(--muted);border:3px solid transparent}
+.dot.done{background:var(--green);color:#fff}
+.dot.cur{background:var(--yellow);color:#3a2a00;border-color:#fff;box-shadow:0 0 0 4px var(--yellow)}
+.digits{display:flex;gap:10px;justify-content:center;direction:ltr;margin:18px 0 4px;flex-wrap:wrap}
+.dslot{width:62px;height:76px;border-radius:18px;background:#f4f1ff;border:3px dashed #cfc7ff;display:grid;place-items:center;font-size:2.2rem;font-weight:900;color:#a39ccc}
+.dslot.on{background:linear-gradient(180deg,#e9fff3,#c9f7dd);border:3px solid var(--green);color:#0c7a4a;animation:pop .5s both}
+.dlabel{text-align:center;color:var(--muted);font-size:.85rem;margin-top:4px}
+.opts{display:grid;gap:12px;margin-top:16px}
+.opt{width:100%;text-align:start;font:inherit;font-size:1.06rem;font-weight:700;color:var(--ink);background:#fff;border:3px solid #e0dbff;border-radius:18px;padding:14px 16px;min-height:60px;cursor:pointer;display:flex;gap:14px;align-items:center;box-shadow:0 6px 0 #e0dbff;transition:transform .08s,box-shadow .08s,border-color .15s}
+.opt:hover:not(:disabled){border-color:var(--blue)}
+.opt:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 #e0dbff}
+.opt .n{flex:0 0 36px;height:36px;border-radius:12px;background:#f0edff;display:grid;place-items:center;font-weight:900;color:var(--muted)}
+.opt.bad{border-color:var(--red);background:#fff0f2;color:#9b1c2a;box-shadow:0 6px 0 #ffc2cb}
+.opt.bad .n{background:var(--red);color:#fff}
+.opt:disabled{cursor:default}
+.shake{animation:shake .45s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.fb{border-radius:20px;padding:16px 18px;margin-top:16px;animation:pop .4s both}
+.fb.ok{background:linear-gradient(135deg,#e9fff3,#c9f7dd);border:3px solid var(--green)}
+.fb.no{background:#fff0f2;border:3px solid var(--red)}
+.fb strong{font-size:1.2rem}
+.big-digit{font-size:3.4rem;font-weight:900;color:#0c7a4a;text-align:center;line-height:1;margin-top:6px}
+/* lock */
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:340px;margin:16px auto 0;direction:ltr}
+.pad button{font:inherit;font-size:1.5rem;font-weight:900;min-height:64px;border-radius:18px;border:3px solid #e0dbff;background:#fff;color:var(--ink);cursor:pointer;box-shadow:0 6px 0 #e0dbff}
+.pad button:active{transform:translateY(4px);box-shadow:0 2px 0 #e0dbff}
+.pad .go{background:linear-gradient(135deg,var(--green),#12a062);color:#fff;border-color:transparent;box-shadow:0 6px 0 #0c7a4a}
+/* players & board */
+.board{display:grid;gap:10px;margin-top:12px}
+.prow{display:flex;align-items:center;gap:12px;background:#f7f5ff;border-radius:16px;padding:10px 14px}
+.medal{flex:0 0 44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:1.4rem;background:#e7e2ff}
+.pname{flex:1;font-weight:800;font-size:1.05rem;word-break:break-word}
+.bar{flex:0 0 130px;height:14px;border-radius:99px;background:#e2dcff;overflow:hidden}
+.bar > span{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--yellow));transition:width .6s ease}
+.pct{flex:0 0 52px;text-align:center;font-weight:900;color:var(--muted);direction:ltr}
+.finish{background:#fff7d6;border:2px solid var(--yellow);color:#7a4d00;border-radius:12px;padding:2px 10px;font-weight:900;font-size:.9rem;white-space:nowrap}
+.bigcode{font-size:3.6rem;font-weight:900;letter-spacing:10px;direction:ltr;text-align:center;color:var(--ink);background:#fff7d6;border:3px dashed var(--yellow);border-radius:22px;padding:12px;margin:12px 0 4px}
+.bigcode.lock{background:#ffe8f1;border-color:var(--pink);color:#9b1c4d}
+.pill{display:inline-block;border-radius:99px;padding:4px 14px;font-weight:900;font-size:.9rem;background:#e7e2ff;color:var(--ink)}
+.pill.play{background:#d6ffe8;color:#0c7a4a}
+.pill.end{background:#ffe0e6;color:#9b1c2a}
+.empty{color:var(--muted);text-align:center;padding:18px 0}
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
+.confetti i{position:absolute;top:-24px;width:12px;height:16px;border-radius:4px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(900deg)}}
+footer{color:#cfc8ff;text-align:center;font-size:.85rem;margin-top:22px;opacity:.85}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-width:520px){h2{font-size:1.3rem}.bar{flex-basis:70px}.dslot{width:50px;height:64px;font-size:1.8rem}.bigcode{font-size:2.6rem;letter-spacing:6px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">🔐</div>
+      <div>
+        <h1>חדר הבריחה: הקוד הבטוח</h1>
+        <p class="sub">הדרכה לכיתות ז׳ · ח׳ · ט׳</p>
+      </div>
+    </div>
+    <nav>
+      <button class="nav-btn" id="nav-game" data-go="#game">🎮 משחק</button>
+      <button class="nav-btn" id="nav-board" data-go="#board">📺 לוח</button>
+      <button class="nav-btn" id="nav-admin" data-go="#admin">🛡️ מנהל</button>
+    </nav>
+  </header>
+  <main id="app"></main>
+  <footer>המשחק מתעדכן בזמן אמת. אם משהו נתקע, רעננו את הדף.</footer>
+</div>
+<div class="confetti" id="confetti" hidden></div>
+
+<script>
+const API = "/api";
+const $app = document.getElementById("app");
+let pub = null;                       // מצב ציבורי מהשרת
+let adm = null;                       // מצב מנהל מהשרת
+let pid = localStorage.getItem("escape-pid") || null;
+let adminPin = sessionStorage.getItem("escape-admin-pin") || "";
+let fb = null;                        // משוב אחרי תשובה נכונה
+let wrong = new Set(), wrongRoom = -1;
+let lockGuess = "", lockShake = false, joinErr = "", adminErr = "", adminOk = false;
+let pickedGrade = 8, confirmReset = false, joinForm = { code: "", name: "" };
+let lastSession = null;
+
+const gradeTitles = { 7: "כיתה ז׳ · עישון", 8: "כיתה ח׳ · אלכוהול", 9: "כיתה ט׳ · סמים" };
+const medals = ["🥇", "🥈", "🥉"];
+
+/* ---------- תקשורת עם השרת ---------- */
+async function api(method, body, admin) {
+  const headers = { "content-type": "application/json" };
+  if (admin) headers["x-admin-pin"] = adminPin;
+  const r = await fetch(API + (method === "GET" ? (admin ? "?admin=1" : (pid ? "?pid=" + encodeURIComponent(pid) : "")) : ""), {
+    method, headers, body: method === "POST" ? JSON.stringify(body) : undefined
+  });
+  let data = {};
+  try { data = await r.json(); } catch(e) {}
+  if (!r.ok) throw new Error(data.error || "שגיאה");
+  return data;
+}
+async function refreshPublic() {
+  try {
+    pub = await api("GET");
+    if (pid && pub.status !== "none" && !pub.me) { pid = null; localStorage.removeItem("escape-pid"); }
+    if (pub.sessionId && pub.sessionId !== lastSession) { lastSession = pub.sessionId; fb = null; wrong = new Set(); wrongRoom = -1; lockGuess = ""; }
+  } catch(e) {}
+}
+async function refreshAdmin() {
+  if (!adminPin) return;
+  try { adm = await api("GET", null, true); adminOk = true; }
+  catch(e) { adminOk = false; adminErr = "קוד מנהל שגוי"; adminPin = ""; sessionStorage.removeItem("escape-admin-pin"); }
+}
+
+/* ---------- ניווט ---------- */
+function route(){ return (location.hash || "#game").replace("#", "") ; }
+function setNav(){
+  const r = route();
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("on", b.dataset.go === "#" + r));
+}
+window.addEventListener("hashchange", () => { setNav(); render(); refreshAll(); });
+document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => { location.hash = b.dataset.go; }));
+
+let lastSnapshot = "";
+async function refreshAll(){
+  const r = route();
+  if (r === "admin") await refreshAdmin(); else await refreshPublic();
+  // מרנדרים מחדש רק אם המידע השתנה, כדי לא לאבד הקלדה או מיקום גלילה
+  const snap = r + JSON.stringify(r === "admin" ? [adm, adminOk, adminErr, pickedGrade, confirmReset] : [pub, pid, fb, [...wrong], lockGuess, joinErr, joinForm]);
+  if (snap !== lastSnapshot || r !== lastRoute){ lastSnapshot = snap; lastRoute = r; render(); }
+}
+let lastRoute = "";
+
+/* ---------- תצוגה ---------- */
+function render(){
+  setNav();
+  const r = route();
+  const keepFocus = document.activeElement && document.activeElement.id;
+  const scroll = window.scrollY;
+  if (r === "admin") $app.innerHTML = adminView();
+  else if (r === "board") $app.innerHTML = boardView();
+  else $app.innerHTML = gameView();
+  bindDynamic();
+  if (lockShake){ const d = document.querySelector(".digits-lock"); if (d) d.classList.add("shake"); lockShake = false; }
+  if (keepFocus){ const el = document.getElementById(keepFocus); if (el) el.focus(); }
+  window.scrollTo(0, scroll);
+}
+
+function playersHTML(players, total){
+  if (!players || !players.length) return `<p class="empty">עוד אף אחד לא הצטרף. מחכים לתלמידים 👀</p>`;
+  return `<div class="board">` + players.map((p, i) => {
+    const solved = p.solved !== undefined && Array.isArray(p.solved) ? p.solved.filter(Boolean).length : p.solved;
+    const pct = Math.round((solved / total) * 100);
+    const medal = p.rank ? (medals[p.rank - 1] || `#${p.rank}`) : (i + 1);
+    return `<div class="prow">
+      <div class="medal">${medal}</div>
+      <div class="pname">${escapeHtml(p.name)}</div>
+      <div class="bar" title="${solved} מתוך ${total}"><span style="width:${pct}%"></span></div>
+      <div class="pct">${solved}/${total}</div>
+      ${p.rank ? `<span class="finish">🔓 סיים</span>` : ""}
+    </div>`;
+  }).join("") + `</div>`;
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function gameView(){
+  if (!pub) return `<section class="card"><p class="empty">טוען...</p></section>`;
+  if (pub.status === "none") return `<section class="card"><span class="tag">בקרוב</span><h2>המשחק עדיין לא נפתח</h2><p class="lead">המורה עוד לא הפעיל את המשחק. חכו רגע 🙂</p></section>`;
+  if (!pub.me) return joinView();
+  if (pub.status === "lobby") return lobbyView();
+  if (pub.status === "ended") return endedView();
+  if (pub.me.rank) return finishedView();
+  if (pub.me.solved.every(Boolean)) return unlockView();
+  return roomView();
+}
+
+function joinView(){
+  return `
+  <section class="card">
+    <span class="tag">שלום! 👋</span>
+    <h2>הצטרפו למשחק</h2>
+    <p class="lead">כתבו את קוד המשחק שהמורה הקרין, ואת השם שלכם.</p>
+    <label for="jcode">קוד המשחק</label>
+    <input id="jcode" class="field code" maxlength="6" autocomplete="off" value="${escapeHtml(joinForm.code)}" placeholder="ABC123">
+    <label for="jname">השם שלכם</label>
+    <input id="jname" class="field" maxlength="20" autocomplete="off" value="${escapeHtml(joinForm.name)}" placeholder="למשל: נועה">
+    <div class="row"><button class="btn pink" id="joinBtn">בואו נתחיל! 🚀</button></div>
+    <div class="err" id="joinErr">${escapeHtml(joinErr)}</div>
+  </section>`;
+}
+
+function lobbyView(){
+  return `
+  <section class="card">
+    <span class="tag">ממתינים למורה</span>
+    <h2>שלום ${escapeHtml(pub.me.name)}! 🎉</h2>
+    <p class="lead">${escapeHtml(pub.gradeName)}. המשחק יתחיל בעוד רגע, כשהמורה ילחץ על "התחל".</p>
+    <div class="box"><strong>כבר בחדר (${pub.players.length}):</strong>${playersHTML(pub.players, 5)}</div>
+  </section>`;
+}
+
+function roomView(){
+  const solved = pub.me.solved;
+  const cur = solved.findIndex(x => !x);
+  if (cur !== wrongRoom){ wrong = new Set(); wrongRoom = cur; }
+  const room = pub.rooms[cur];
+  const digits = pub.me.digits;
+  const dots = pub.rooms.map((r, i) => `<div class="dot ${solved[i] ? "done" : (i === cur ? "cur" : "")}" title="${escapeHtml(r.title)}">${solved[i] ? "✓" : i + 1}</div>`).join("");
+  const slots = digits.map((d, i) => `<div><div class="dslot ${d ? "on" : ""}">${d || "?"}</div><div class="dlabel">חדר ${i + 1}</div></div>`).join("");
+
+  let fbHTML = "";
+  if (fb){
+    fbHTML = `<div class="fb ok"><strong>נכון! 🎉</strong><div class="big-digit">${escapeHtml(fb.digit)}</div><div>${escapeHtml(fb.why)}</div>
+      <div class="row"><button class="btn green" id="fbNext">${fb.last ? "המשך 🔓" : "לחדר הבא ➡️"}</button></div></div>`;
+  }
+  const opts = room.o.map((t, i) => {
+    const bad = wrong.has(i);
+    return `<button class="opt ${bad ? "bad shake" : ""}" data-opt="${i}" ${bad || fb ? "disabled" : ""}><span class="n">${i + 1}</span><span>${escapeHtml(t)}</span></button>`;
+  }).join("");
+
+  return `
+  <section class="card">
+    <div class="rooms-bar">${dots}</div>
+    <div class="digits">${slots}</div>
+    <div class="story"><span class="tag">חדר ${cur + 1} ${room.icon}</span><h2>${escapeHtml(room.title)}</h2><p>${escapeHtml(room.story)}</p></div>
+    <p class="q" style="font-size:1.15rem;font-weight:900;margin:18px 0 0">${escapeHtml(room.q)}</p>
+    <div class="opts">${opts}</div>
+    ${fbHTML}
+    ${wrong.size && !fb ? `<div class="fb no"><strong>כמעט! 🤔</strong><div>נסו תשובה אחרת. אתם יכולים!</div></div>` : ""}
+  </section>`;
+}
+
+function unlockView(){
+  const digits = pub.me.digits;
+  const slots = [0,1,2,3,4].map(i => `<div class="dslot ${lockGuess[i] ? "on" : ""}">${lockGuess[i] || ""}</div>`).join("");
+  const keys = [1,2,3,4,5,6,7,8,9].map(k => `<button data-key="${k}">${k}</button>`).join("");
+  return `
+  <section class="card">
+    <span class="tag">🔒 המנעול הסופי</span>
+    <h2>פתחתם את כל החדרים!</h2>
+    <p class="lead">עכשיו צריך לגלות את הקוד מהספרות שקיבלתם, לפי הסדר של החדרים.</p>
+    <div class="digits">${digits.map((d, i) => `<div><div class="dslot on">${d}</div><div class="dlabel">חדר ${i + 1}</div></div>`).join("")}</div>
+    <p class="lead" style="text-align:center;margin-top:18px">הקוד הסופי:</p>
+    <div class="digits digits-lock">${slots}</div>
+    <div class="pad">
+      ${keys}
+      <button data-key="del" aria-label="מחיקה">⌫</button>
+      <button data-key="0">0</button>
+      <button class="go" data-key="go">פתח 🔓</button>
+    </div>
+    <div class="err" id="lockErr"></div>
+  </section>`;
+}
+
+function finishedView(){
+  const r = pub.me.rank;
+  const title = r === 1 ? "🥇 הראשונים! כל הכבוד!" : r === 2 ? "🥈 מקום שני, מעולה!" : r === 3 ? "🥉 מקום שלישי, יפה מאוד!" : `🔓 סיימתם במקום ${r}!`;
+  return `
+  <section class="card" style="text-align:center">
+    <div style="font-size:4rem">🎉</div>
+    <h2>${title}</h2>
+    <p class="lead">פתחתם את הכספת! עכשיו אפשר לראות איך הכיתה מתקדמת.</p>
+    <div class="box" style="text-align:start"><strong>לוח התוצאות:</strong>${playersHTML(pub.players, 5)}</div>
+  </section>`;
+}
+
+function endedView(){
+  return `
+  <section class="card">
+    <span class="tag">המשחק הסתיים</span>
+    <h2>תודה שהשתתפתם! 👏</h2>
+    <p class="lead">המורה סיים את המשחק. עכשיו אפשר לראות את התוצאות.</p>
+    <div class="box">${playersHTML(pub.players, 5)}</div>
+  </section>`;
+}
+
+function boardView(){
+  if (!pub || pub.status === "none") return `<section class="card"><h2>📺 לוח המשחק</h2><p class="empty">אין משחק פעיל כרגע.</p></section>`;
+  const code = pub.joinCode ? `<div class="bigcode">${pub.joinCode}</div><p class="lead" style="text-align:center">קוד המשחק: הקלידו אותו באתר כדי להצטרף</p>` : "";
+  return `
+  <section class="card">
+    <span class="pill ${pub.status === "playing" ? "play" : pub.status === "ended" ? "end" : ""}">${pub.status === "lobby" ? "ממתינים" : pub.status === "playing" ? "המשחק פעיל" : "הסתיים"}</span>
+    <h2>${escapeHtml(pub.gradeName)}</h2>
+    ${code}
+    <div class="box">${playersHTML(pub.players, 5)}</div>
+  </section>`;
+}
+
+function adminView(){
+  if (!adminPin || !adminOk){
+    return `
+    <section class="card">
+      <span class="tag">כניסת מנהל</span>
+      <h2>🛡️ הזינו קוד מנהל</h2>
+      <label for="pin">קוד מנהל</label>
+      <input id="pin" class="field code" type="password" inputmode="numeric" maxlength="10" autocomplete="off">
+      <div class="row"><button class="btn blue" id="pinBtn">כניסה</button></div>
+      <div class="err" id="adminErr">${escapeHtml(adminErr)}</div>
+    </section>`;
+  }
+  const st = adm || {};
+  const grades = [7,8,9].map(g => `<button class="btn ${pickedGrade === g ? "pink" : "ghost"}" data-grade="${g}" style="min-height:50px;padding:10px 16px">${g === 7 ? "ז׳ · עישון" : g === 8 ? "ח׳ · אלכוהול" : "ט׳ · סמים"}</button>`).join("");
+  let controls = "";
+  if (st.status === "lobby") controls = `<button class="btn green" data-admin="start">▶️ התחל משחק</button>`;
+  if (st.status === "playing") controls = `<button class="btn blue" data-admin="end">⏹️ סיים משחק</button>`;
+  const status = st.status === "none" || !st.status ? "אין משחק" : st.status === "lobby" ? "ממתינים לתלמידים" : st.status === "playing" ? "המשחק פעיל" : "הסתיים";
+  const pillClass = st.status === "playing" ? "play" : st.status === "ended" ? "end" : "";
+
+  const game = st.status && st.status !== "none" ? `
+    <div class="box">
+      <span class="pill ${pillClass}">${status}</span>
+      <h2 style="margin-top:8px">${escapeHtml(st.gradeName)}</h2>
+      <label>קוד הכניסה לתלמידים</label>
+      <div class="bigcode">${st.joinCode}</div>
+      <label>קוד המנעול הסופי (רק למורה)</label>
+      <div class="bigcode lock">${st.lockCode}</div>
+      <div class="row">${controls}</div>
+    </div>
+    <div class="box"><strong>התקדמות בזמן אמת (${st.players.length} תלמידים):</strong>
+      ${adminBoardHTML(st)}
+    </div>` : `<p class="lead" style="text-align:center">עוד לא נפתח משחק. בחרו כיתה ולחצו "צור משחק חדש".</p>`;
+
+  return `
+  <section class="card">
+    <span class="tag">מסך מנהל</span>
+    <h2>🛡️ ניהול המשחק</h2>
+    <label>כיתה</label>
+    <div class="row" style="margin-top:6px">${grades}</div>
+    <div class="row"><button class="btn pink" data-admin="create">${st.status && st.status !== "none" ? "🔄 אפס וצור משחק חדש" : "✨ צור משחק חדש"}</button>
+      ${st.status && st.status !== "none" ? `<button class="btn ghost" data-admin="logout">יציאה</button>` : ""}</div>
+    ${confirmReset ? `<p class="lead" style="text-align:center">לחצו שוב על האיפוס כדי לאשר. התלמידים יתחילו מחדש.</p>` : ""}
+    ${game}
+    <div class="err" id="adminErr">${escapeHtml(adminErr)}</div>
+  </section>`;
+}
+
+function adminBoardHTML(st){
+  if (!st.players.length) return `<p class="empty">עוד אין תלמידים. שתפו את קוד הכניסה.</p>`;
+  return `<div class="board">` + st.players.map((p, i) => {
+    const solved = p.solved.filter(Boolean).length;
+    const dots = p.solved.map((ok, j) => `<span title="${st.rooms[j].title}" style="display:inline-block;width:14px;height:14px;border-radius:50%;margin-inline-start:3px;background:${ok ? "#24c77a" : "#ddd"}"></span>`).join("");
+    const medal = p.rank ? (medals[p.rank - 1] || `#${p.rank}`) : (i + 1);
+    return `<div class="prow">
+      <div class="medal">${medal}</div>
+      <div class="pname">${escapeHtml(p.name)}${p.rank ? ` <span class="finish">🔓 סיים</span>` : ""}</div>
+      <div style="direction:ltr">${dots}</div>
+      <div class="pct">${solved}/5</div>
+    </div>`;
+  }).join("") + `</div>`;
+}
+
+/* ---------- אירועים דינמיים ---------- */
+function bindDynamic(){
+  const jc = document.getElementById("jcode"), jn = document.getElementById("jname");
+  if (jc) jc.oninput = () => { joinForm.code = jc.value.toUpperCase(); jc.value = joinForm.code; };
+  if (jn) jn.oninput = () => { joinForm.name = jn.value; };
+  const join = document.getElementById("joinBtn");
+  if (join) join.onclick = async () => {
+    const code = document.getElementById("jcode").value.trim().toUpperCase();
+    const name = document.getElementById("jname").value.trim();
+    joinForm = { code, name };
+    try {
+      const r = await api("POST", { action: "join", joinCode: code, name, pid });
+      pid = r.pid; localStorage.setItem("escape-pid", pid);
+      joinErr = "";
+      await refreshPublic(); render();
+    } catch(e){ joinErr = e.message; render(); }
+  };
+
+  document.querySelectorAll("[data-opt]").forEach(b => b.onclick = async () => {
+    if (fb) return;
+    const room = pub.me.solved.findIndex(x => !x);
+    try {
+      const r = await api("POST", { action: "answer", pid, room, choice: Number(b.dataset.opt) });
+      if (r.correct){
+        fb = { digit: r.digit, why: r.why, last: pub.me.solved.filter(Boolean).length === pub.rooms.length - 1 };
+        celebrate();
+        await refreshPublic(); render();
+      } else {
+        wrong.add(Number(b.dataset.opt));
+        render();
+      }
+    } catch(e){ joinErr = e.message; render(); }
+  });
+
+  const next = document.getElementById("fbNext");
+  if (next) next.onclick = async () => { fb = null; await refreshPublic(); render(); };
+
+  document.querySelectorAll("[data-key]").forEach(b => b.onclick = () => lockKey(b.dataset.key));
+
+  const pinBtn = document.getElementById("pinBtn");
+  if (pinBtn) pinBtn.onclick = async () => {
+    adminPin = document.getElementById("pin").value.trim();
+    sessionStorage.setItem("escape-admin-pin", adminPin);
+    await refreshAdmin();
+    if (!adminOk) sessionStorage.removeItem("escape-admin-pin");
+    render();
+  };
+  document.querySelectorAll("[data-grade]").forEach(b => b.onclick = () => { pickedGrade = Number(b.dataset.grade); confirmReset = false; render(); });
+  document.querySelectorAll("[data-admin]").forEach(b => b.onclick = () => adminAction(b.dataset.admin));
+}
+
+async function lockKey(k){
+  if (k === "del") { lockGuess = lockGuess.slice(0, -1); render(); return; }
+  if (k === "go"){
+    if (lockGuess.length !== 5){ document.getElementById("lockErr").textContent = "צריך 5 ספרות"; return; }
+    try {
+      const r = await api("POST", { action: "unlock", pid, guess: lockGuess });
+      if (r.correct){ celebrate(); lockGuess = ""; await refreshPublic(); render(); }
+      else { lockGuess = ""; lockShake = true; document.getElementById("lockErr").textContent = "לא נכון, נסו שוב 🔍"; render(); }
+    } catch(e){ document.getElementById("lockErr").textContent = e.message; }
+    return;
+  }
+  if (lockGuess.length < 5){ lockGuess += k; render(); }
+}
+
+async function adminAction(a){
+  adminErr = "";
+  try {
+    if (a === "create"){
+      if (adm && adm.status && adm.status !== "none" && !confirmReset){ confirmReset = true; render(); return; }
+      confirmReset = false;
+      await api("POST", { action: "create", grade: pickedGrade }, true);
+    } else if (a === "start" || a === "end"){
+      await api("POST", { action: a }, true);
+    } else if (a === "logout"){
+      adminPin = ""; adminOk = false; sessionStorage.removeItem("escape-admin-pin"); adm = null;
+    }
+    await refreshAdmin();
+  } catch(e){ adminErr = e.message; }
+  render();
+}
+
+/* ---------- חגיגה ---------- */
+function celebrate(){
+  const c = document.getElementById("confetti");
+  c.hidden = false; c.innerHTML = "";
+  const colors = ["#ffc53d","#ff5fa2","#24c77a","#4aa8ff","#a78bfa"];
+  for (let i = 0; i < 60; i++){
+    const p = document.createElement("i");
+    p.style.left = Math.random() * 100 + "vw";
+    p.style.background = colors[i % colors.length];
+    p.style.animationDuration = (2 + Math.random() * 2) + "s";
+    p.style.animationDelay = Math.random() * 0.5 + "s";
+    c.appendChild(p);
+  }
+  setTimeout(() => { c.hidden = true; c.innerHTML = ""; }, 4200);
+}
+
+/* ---------- הפעלה ---------- */
+// מקלדת לחדר ולמנעול
+document.addEventListener("keydown", e => {
+  if (!pub || route() !== "game") return;
+  if (pub.status === "playing" && pub.me && !pub.me.rank && !pub.me.solved.every(Boolean) && !fb && /^[1-4]$/.test(e.key)){
+    const b = document.querySelector(`[data-opt="${Number(e.key) - 1}"]`);
+    if (b && !b.disabled) b.click();
+  }
+  if (pub.status === "playing" && pub.me && pub.me.solved.every(Boolean) && !pub.me.rank){
+    if (/^[0-9]$/.test(e.key)) lockKey(e.key);
+    else if (e.key === "Backspace") lockKey("del");
+    else if (e.key === "Enter") lockKey("go");
+  }
+  if (fb && e.key === "Enter"){ const n = document.getElementById("fbNext"); if (n) n.click(); }
+});
+
+// רענון אוטומטי בזמן אמת
+setInterval(() => { refreshAll(); }, 2000);
+
+if (!location.hash) location.hash = "#game";
+setNav();
+refreshAll();
+</script>
+</body>
+</html>

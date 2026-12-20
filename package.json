@@ -1,0 +1,10 @@
+{
+  "name": "escape-room-safety",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "חדר בריחה מסונכרן להדרכה לתלמידי כיתות ז׳-ט׳",
+  "dependencies": {
+    "@netlify/blobs": "^8.0.0"
+  }
+}
