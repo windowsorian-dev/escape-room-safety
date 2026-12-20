@@ -243,12 +243,18 @@ $app.addEventListener("focusout", () => {
   if (renderPending) setTimeout(() => { if (renderPending) render(); }, 300);
 });
 
+let lastStatusSeen = null;
 async function refreshAll(force) {
+  const r = route();
+  if (r === "admin") await refreshAdmin(); else await refreshPublic();
+  // כשהמשחק משתנה (למשל מתחיל), מורידים את הפוקוס משדה ההקלדה כדי שהמסך יתעדכן לכולם
+  if (r !== "admin" && pub && pub.status !== lastStatusSeen) {
+    lastStatusSeen = pub.status;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
   // כשמקלידים בשדה, לא שולחים עדכונים שמשנים את הדף (כדי שהמקלדת לא תיסגר)
   const typing = document.activeElement && $app.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
   if (typing && !force) return;
-  const r = route();
-  if (r === "admin") await refreshAdmin(); else await refreshPublic();
   // מרנדרים מחדש רק כשהמידע השתנה, כדי לא לאבד הקלדה
   const snap = r + JSON.stringify(r === "admin"
     ? [adm, adminOk, adminErr, pickedGrade, confirmReset]
@@ -557,6 +563,8 @@ async function onJoin() {
     const r = await api("POST", { action: "join", joinCode: code, name, pid });
     pid = r.pid; localStorage.setItem("escape-pid", pid);
     joinErr = "";
+    // מורידים את הפוקוס משדה הקלדה, אחרת המסך לא יתעדכן אחרי הכניסה
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     await refreshPublic();
   } catch (e) { joinErr = e.message; }
   render();
