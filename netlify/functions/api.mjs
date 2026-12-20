@@ -174,7 +174,8 @@ export default async (req) => {
 
 async function handle(event) {
   try {
-    const s = await store().get(KEY, { type: "json" });
+    // קריאה חזקה: בלי זה Netlify Blobs עלול להחזיר מידע ישן מיד אחרי כתיבה
+    const s = await store().get(KEY, { type: "json", consistency: "strong" });
 
     if (event.httpMethod === "GET") {
       const q = event.queryStringParameters || {};
