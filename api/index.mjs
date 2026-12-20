@@ -1,6 +1,6 @@
-// שרת קטן לחדר הבריחה: שומר את המשחק המשותף ב-Netlify Blobs.
+// שרת קטן לחדר הבריחה: שומר את המשחק המשותף ב-Upstash Redis (דרך Vercel).
 // התשובות נבדקות כאן בשרת, כך שהתלמידים לא רואים את התשובות הנכונות.
-import { getStore } from "@netlify/blobs";
+import { Redis } from "@upstash/redis";
 import { randomUUID, randomFillSync } from "node:crypto";
 
 /* ===================== תוכן לפי כיתה ===================== */
@@ -276,7 +276,15 @@ const KEY = "session";
 const ROOM_COUNT = 5;
 
 /* ===================== עזרה ===================== */
-const store = () => getStore("escape-room");
+// אחסון ב-Upstash Redis (דרך Vercel). המפתחות מגיעים ממשתני הסביבה שמוגדרים ב-Vercel
+const redis = new Redis({
+  url: process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL,
+  token: process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN,
+});
+const store = () => ({
+  get: async (k) => redis.get(k),          // Redis קורא ומפענח JSON אוטומטית
+  setJSON: async (k, v) => redis.set(k, v) // Redis שומר JSON אוטומטית
+});
 
 function rand(n, alphabet) {
   const b = new Uint32Array(n);
@@ -405,23 +413,23 @@ function adminView(s) {
 }
 
 /* ===================== נקודת כניסה ===================== */
-// פונקציית Netlify בגרסה 2: Netlify Blobs מוגדר אוטומטית בה
-export const config = { path: "/api" };
-
-export default async (req) => {
-  const event = {
-    httpMethod: req.method,
-    queryStringParameters: Object.fromEntries(new URL(req.url).searchParams),
-    headers: Object.fromEntries(req.headers),
-    body: await req.text()
-  };
-  return handle(event);
+// נקודת כניסה ל-Vercel (Web Request -> Response). הנתיב /api נקבע לפי שם הקובץ api/index.mjs
+export default {
+  async fetch(req) {
+    const event = {
+      httpMethod: req.method,
+      queryStringParameters: Object.fromEntries(new URL(req.url).searchParams),
+      headers: Object.fromEntries(req.headers),
+      body: await req.text()
+    };
+    return handle(event);
+  }
 };
 
 async function handle(event) {
   try {
-    // קריאה חזקה: בלי זה Netlify Blobs עלול להחזיר מידע ישן מיד אחרי כתיבה
-    const s = await store().get(KEY, { type: "json", consistency: "strong" });
+    // Redis הוא עקבי בקריאה אחרי כתיבה, לכן אין צורך בקריאה "חזקה" מיוחדת
+    const s = await store().get(KEY);
 
     if (event.httpMethod === "GET") {
       const q = event.queryStringParameters || {};
