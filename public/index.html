@@ -224,6 +224,10 @@ function setNav() {
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("on", b.dataset.go === "#" + route()));
 }
 window.addEventListener("hashchange", () => { setNav(); refreshAll(true); });
+// כשיוצאים משדה הקלדה, מעדכנים את המסך אם נדחה עדכון בזמן ההקלדה
+$app.addEventListener("focusout", () => {
+  if (renderPending) setTimeout(() => { if (renderPending) render(); }, 300);
+});
 
 async function refreshAll(force) {
   const r = route();
@@ -238,8 +242,13 @@ async function refreshAll(force) {
 /* ---------- תצוגה ---------- */
 let lastHtml = "";
 let justWrong = null;
+let renderPending = false;
 function render() {
   setNav();
+  // לא בונים מחדש בזמן שמקלידים: זה סוגר את המקלדת בטלפון ומאבד את מה שנכתב
+  const focused = document.activeElement;
+  if (focused && $app.contains(focused) && /^(INPUT|TEXTAREA)$/.test(focused.tagName)) { renderPending = true; return; }
+  renderPending = false;
   const r = route();
   const html = r === "admin" ? adminView() : r === "board" ? boardView() : gameView();
   // בונים מחדש את המסך רק אם התוכן באמת השתנה, כדי שלא יהבהב כל שנייה
@@ -498,6 +507,8 @@ function bindDynamic() {
   document.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => onAnswer(Number(b.dataset.opt)));
   document.querySelectorAll("[data-key]").forEach(b => b.onclick = () => lockKey(b.dataset.key));
 
+  const pinEl = document.getElementById("pin");
+  if (pinEl) pinEl.oninput = () => { pinValue = pinEl.value; };
   const pinBtn = document.getElementById("pinBtn");
   if (pinBtn) pinBtn.onclick = onPin;
   document.querySelectorAll("[data-grade]").forEach(b => b.onclick = () => { pickedGrade = Number(b.dataset.grade); confirmReset = false; render(); });
@@ -505,8 +516,9 @@ function bindDynamic() {
 }
 
 async function onJoin() {
-  const code = document.getElementById("jcode").value.trim().toUpperCase();
-  const name = document.getElementById("jname").value.trim();
+  // הערכים נשמרים בזיכרון בזמן ההקלדה, כך שגם אם המסך נבנה מחדש הם לא אובדים
+  const code = joinForm.code.trim().toUpperCase();
+  const name = joinForm.name.trim();
   joinForm = { code, name };
   try {
     const r = await api("POST", { action: "join", joinCode: code, name, pid });
@@ -545,8 +557,9 @@ async function onAnswer(choice) {
   }
 }
 
+let pinValue = "";
 async function onPin() {
-  adminPin = document.getElementById("pin").value.trim();
+  adminPin = pinValue.trim();
   sessionStorage.setItem("escape-admin-pin", adminPin);
   await refreshAdmin();
   if (!adminOk) sessionStorage.removeItem("escape-admin-pin");
