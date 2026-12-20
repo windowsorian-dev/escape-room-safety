@@ -106,7 +106,47 @@ label{display:block;font-weight:700;margin:14px 0 6px}
 @keyframes fall{to{transform:translateY(110vh) rotate(900deg)}}
 footer{color:#9fb0d6;text-align:center;font-size:.85rem;margin-top:22px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media (max-width:520px){h2{font-size:1.3rem}.pbar{flex-basis:70px}.dslot{width:50px;height:64px;font-size:1.7rem}.bigcode{font-size:2.1rem;letter-spacing:5px}.stats{grid-template-columns:1fr 1fr 1fr}}
+/* התאמה לטלפון */
+html{-webkit-text-size-adjust:100%}
+button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+@media (max-width:600px){
+  .wrap{padding:12px 12px 36px}
+  header{gap:10px}
+  .logo{width:42px;height:42px;font-size:1.3rem;border-radius:12px}
+  h1{font-size:1.1rem}
+  .sub{font-size:.82rem}
+  nav{width:100%;justify-content:space-between}
+  .nav-btn{flex:1;text-align:center;padding:8px 6px;font-size:.9rem;min-height:40px}
+  .card{padding:18px 16px;margin-top:12px;border-radius:18px}
+  h2{font-size:1.2rem;margin:8px 0 4px}
+  .q{font-size:1.05rem}
+  .opt{font-size:.98rem;padding:12px;min-height:52px}
+  .opt .n{flex-basis:28px;height:28px}
+  .dot{width:38px;height:38px;font-size:.95rem;border-radius:10px}
+  .rooms-bar{gap:6px;margin-top:12px}
+  .dslot{width:48px;height:60px;font-size:1.6rem}
+  .digits{gap:7px}
+  .bigcode{font-size:2rem;letter-spacing:4px}
+  .btn{width:100%;padding:13px 16px}
+  .row .btn{width:auto}
+  .row{gap:8px}
+  .pad{max-width:100%;gap:8px}
+  .pad button{min-height:56px;font-size:1.25rem}
+  .stats{grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .stat b{font-size:1.4rem}
+  .prow{padding:8px 10px;gap:8px}
+  .medal{flex-basis:34px;height:34px;font-size:1rem}
+  .pbar{flex-basis:60px}
+  .pct{flex-basis:44px;font-size:.9rem}
+  .finish{font-size:.78rem;padding:2px 6px}
+  .story{padding:12px}
+  .fb{padding:12px}
+  .big-digit{font-size:2.4rem}
+}
+@media (max-width:360px){
+  .dslot{width:42px;height:54px;font-size:1.4rem}
+  .bigcode{font-size:1.6rem;letter-spacing:3px}
+}
 </style>
 </head>
 <body>
@@ -196,16 +236,23 @@ async function refreshAll(force) {
 }
 
 /* ---------- תצוגה ---------- */
+let lastHtml = "";
+let justWrong = null;
 function render() {
   setNav();
   const r = route();
-  const scroll = window.scrollY;
-  if (r === "admin") $app.innerHTML = adminView();
-  else if (r === "board") $app.innerHTML = boardView();
-  else $app.innerHTML = gameView();
-  bindDynamic();
-  if (lockShake) { const d = document.querySelector(".digits-lock"); if (d) d.classList.add("shake"); lockShake = false; }
-  window.scrollTo(0, scroll);
+  const html = r === "admin" ? adminView() : r === "board" ? boardView() : gameView();
+  // בונים מחדש את המסך רק אם התוכן באמת השתנה, כדי שלא יהבהב כל שנייה
+  if (html !== lastHtml) {
+    const scroll = window.scrollY;
+    lastHtml = html;
+    $app.innerHTML = html;
+    bindDynamic();
+    if (lockShake) { const d = document.querySelector(".digits-lock"); if (d) d.classList.add("shake"); }
+    window.scrollTo(0, scroll);
+  }
+  lockShake = false;
+  justWrong = null;
 }
 
 function escapeHtml(s) {
@@ -289,7 +336,7 @@ function roomView() {
 
   const opts = qq.o.map((t, i) => {
     const bad = wrong.has(i);
-    return `<button class="opt ${bad ? "bad shake" : ""}" data-opt="${i}" ${bad || fb ? "disabled" : ""}><span class="n">${i + 1}</span><span>${escapeHtml(t)}</span></button>`;
+    return `<button class="opt ${bad ? "bad" : ""} ${justWrong === i ? "shake" : ""}" data-opt="${i}" ${bad || fb ? "disabled" : ""}><span class="n">${i + 1}</span><span>${escapeHtml(t)}</span></button>`;
   }).join("");
 
   return `
@@ -487,6 +534,7 @@ async function onAnswer(choice) {
       fbTimer = setTimeout(async () => { fb = null; await refreshPublic(); render(); }, roomDone ? 3800 : 2400);
     } else {
       wrong.add(choice);
+      justWrong = choice;
       await refreshPublic();
       render();
     }
