@@ -185,6 +185,7 @@ function newSession(grade) {
     lockCode: makeLockCode(),
     status: "lobby",      // lobby -> playing -> ended
     createdAt: Date.now(),
+    perms: buildPerms(grade),   // סדר מעורבב של התשובות לכל שאלה, כדי שהתשובה הנכונה לא תהיה תמיד באותו מקום
     players: {},          // pid -> { name, joinedAt, solved:[bool x5], progress:[מספר שאלות שנפתרו לכל חדר], attempts, rank }
     finished: []          // pids לפי סדר סיום
   };
@@ -201,6 +202,26 @@ function isAdmin(headers) {
 }
 function totalQuestions(grade) {
   return GRADES[grade].rooms.reduce((sum, r) => sum + r.qs.length, 0);
+}
+function shuffle(arr) {
+  const b = new Uint32Array(arr.length);
+  randomFillSync(b);
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = b[i] % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+function buildPerms(grade) {
+  const perms = {};
+  GRADES[grade].rooms.forEach((r, i) => r.qs.forEach((qq, j) => {
+    perms[`${i}-${j}`] = shuffle([...Array(qq.o.length).keys()]);
+  }));
+  return perms;
+}
+// מחזיר לכל מיקום תצוגה את האפשרות המקורית. בלי סדר שמור (משחק ישן) הסדר נשאר כמו שהוא
+function permOf(s, i, j) {
+  return (s.perms && s.perms[`${i}-${j}`]) || [...Array(GRADES[s.grade].rooms[i].qs[j].o.length).keys()];
 }
 function newPlayer(name) {
   return {
@@ -233,9 +254,9 @@ function publicView(s, pid) {
     gradeName: g.name,
     joinCode: s.status === "lobby" ? s.joinCode : undefined,
     totalQuestions: total,
-    rooms: g.rooms.map(r => ({
+    rooms: g.rooms.map((r, i) => ({
       icon: r.icon, title: r.title, story: r.story,
-      qs: r.qs.map(({ q, o }) => ({ q, o }))
+      qs: r.qs.map((qq, j) => ({ q: qq.q, o: permOf(s, i, j).map(k => qq.o[k]) }))
     })),
     players,
     me: p ? {
@@ -349,7 +370,9 @@ async function handle(event) {
       const question = r.qs[qi];
       if (!question) return json(400, { error: "שאלה לא קיימת" });
 
-      if (Number(body.choice) === question.a) {
+      // התשובה שנבחרה היא מיקום בתצוגה. ממירים למיקום המקורי כדי לבדוק נכון
+      const orig = permOf(s, room, qi)[Number(body.choice)];
+      if (orig === question.a) {
         p.progress[room] = qi + 1;
         const roomDone = p.progress[room] >= r.qs.length;
         if (roomDone) p.solved[room] = true;
