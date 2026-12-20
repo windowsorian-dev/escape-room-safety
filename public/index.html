@@ -366,7 +366,7 @@ function roomView() {
     fbHTML = `<div class="fb ok"><strong>נכון! ✅</strong>
       ${fb.roomDone ? `<div>פתחתם את ${escapeHtml(fb.title)}! הספרה שקיבלתם:</div><div class="big-digit">${escapeHtml(fb.digit)}</div>` : ""}
       <div>${escapeHtml(fb.why)}</div>
-      <div class="autonext">ממשיכים אוטומטית...</div></div>`;
+      <div class="row"><button class="btn green" id="fbNext">המשך ←</button></div></div>`;
   } else if (wrong.size > 0) {
     fbHTML = `<div class="fb no"><strong>לא מדויק, נסו שוב 🤔</strong><div>בחרו תשובה אחרת.</div></div>`;
   }
@@ -384,10 +384,10 @@ function roomView() {
     </div>
     <div class="rooms-bar">${dots}</div>
     <div class="digits">${slots}</div>
-    <div class="story"><span class="tag">חדר ${cur + 1} מתוך ${pub.rooms.length} ${room.icon}</span><h2>${escapeHtml(room.title)}</h2>${qi === 0 ? `<p>${escapeHtml(room.story)}</p>` : ""}</div>
+    ${fb ? "" : `<div class="story"><span class="tag">חדר ${cur + 1} מתוך ${pub.rooms.length} ${room.icon}</span><h2>${escapeHtml(room.title)}</h2>${qi === 0 ? `<p>${escapeHtml(room.story)}</p>` : ""}</div>
     <div class="qcount">שאלה ${qi + 1} מתוך ${room.qs.length} בחדר הזה</div>
     <p class="q">${escapeHtml(qq.q)}</p>
-    <div class="opts">${opts}</div>
+    <div class="opts">${opts}</div>`}
     ${fbHTML}
   </section>`;
 }
@@ -532,6 +532,8 @@ function bindDynamic() {
   if (join) join.onclick = onJoin;
 
   document.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => onAnswer(Number(b.dataset.opt)));
+  const nx = document.getElementById("fbNext");
+  if (nx) nx.onclick = onNext;
   document.querySelectorAll("[data-key]").forEach(b => b.onclick = () => lockKey(b.dataset.key));
 
   const pinEl = document.getElementById("pin");
@@ -567,10 +569,9 @@ async function onAnswer(choice) {
       const roomDone = r.roomDone;
       fb = { why: r.why, roomDone, digit: r.digit, title: pub.rooms[room].title };
       if (roomDone) celebrate();
+      // ממתינים ללחיצה על "המשך". השאלה הבאה לא תוצג לפני כן
       await refreshPublic();
       render();
-      clearTimeout(fbTimer);
-      fbTimer = setTimeout(async () => { fb = null; await refreshPublic(); render(); }, roomDone ? 3800 : 2400);
     } else {
       wrong.add(choice);
       justWrong = choice;
@@ -585,6 +586,12 @@ async function onAnswer(choice) {
 }
 
 let pinValue = "";
+async function onNext() {
+  fb = null;
+  await refreshPublic();
+  render();
+}
+
 async function onPin() {
   adminPin = pinValue.trim();
   sessionStorage.setItem("escape-admin-pin", adminPin);
@@ -647,6 +654,9 @@ document.addEventListener("keydown", e => {
     if (!fb && /^[1-4]$/.test(e.key)) {
       const b = document.querySelector(`[data-opt="${Number(e.key) - 1}"]`);
       if (b && !b.disabled) b.click();
+    } else if (fb && e.key === "Enter") {
+      const n = document.getElementById("fbNext");
+      if (n) n.click();
     }
   } else {
     if (/^[0-9]$/.test(e.key)) lockKey(e.key);
