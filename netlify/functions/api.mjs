@@ -321,6 +321,10 @@ async function handle(event) {
       const name = String(body.name || "").trim().slice(0, 20);
       if (!name) return json(400, { error: "צריך לכתוב שם" });
 
+      // אסור שני תלמידים יהיו באותו שם במשחק. מי שחוזר מאותו מכשיר (אותו pid) מותר לו
+      const taken = Object.entries(s.players).some(([id, p]) => id !== body.pid && p.name.trim().toLowerCase() === name.toLowerCase());
+      if (taken) return json(400, { error: "השם הזה כבר תפוס במשחק, בחרו שם אחר" });
+
       let pid = body.pid && s.players[body.pid] ? body.pid : null;
       if (!pid) {
         pid = randomUUID();
