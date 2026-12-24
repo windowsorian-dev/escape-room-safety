@@ -166,6 +166,8 @@ button:focus-visible{outline:2px solid #6366f1;outline-offset:2px}
   .dslot{width:42px;height:54px;font-size:1.4rem}
   .bigcode{font-size:1.6rem;letter-spacing:3px}
 }
+ .class-panel{border:1px solid var(--line);border-radius:12px;background:white;padding:12px;margin-top:10px}
+.class-panel summary{cursor:pointer;font-weight:600}
 </style>
 </head>
 <body>
@@ -180,7 +182,7 @@ button:focus-visible{outline:2px solid #6366f1;outline-offset:2px}
     </div>
     <nav>
       <button class="nav-btn" data-go="#game">🎮 משחק</button>
-      <button class="nav-btn" data-go="#board">📺 לוח</button>
+      
       <button class="nav-btn" data-go="#admin">🛡️ מנהל</button>
     </nav>
   </header>
@@ -196,13 +198,14 @@ const medals = ["🥇", "🥈", "🥉"];
 const gradeNames = { 7: "ז׳ · עישון", 8: "ח׳ · אלכוהול", 9: "ט׳ · סמים" };
 
 let pub = null, adm = null;
-let pid = localStorage.getItem("escape-pid") || null;
+let pid = localStorage.getItem("escape-v3-pid") || null;
+let classId = localStorage.getItem("escape-v3-class") || "";
 let adminPin = sessionStorage.getItem("escape-admin-pin") || "";
 let adminOk = false, adminErr = "", pickedGrade = 8, confirmReset = false;
 let fb = null, fbTimer = null;
 let wrong = new Set(), wrongKey = "";
 let lockGuess = "", lockShake = false, lockErr = "";
-let joinErr = "", joinForm = { code: "", name: "" };
+let joinErr = "", joinForm = { classId: "", name: "" };
 let lastSession = null, lastSnapshot = "", lastRoute = "";
 
 /* ---------- תקשורת עם השרת ---------- */
@@ -212,7 +215,7 @@ async function api(method, body, admin) {
   let url = API;
   if (method === "GET") {
     if (admin) url += "?admin=1";
-    else if (pid) url += "?pid=" + encodeURIComponent(pid);
+    else if (pid && classId) url += "?pid=" + encodeURIComponent(pid) + "&class=" + encodeURIComponent(classId);
   }
   const r = await fetch(url, { method, headers, body: method === "POST" ? JSON.stringify(body) : undefined });
   let data = {};
@@ -243,8 +246,6 @@ function setNav() {
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("on", b.dataset.go === "#" + route()));
 }
 window.addEventListener("hashchange", () => { setNav(); refreshAll(true); });
-// כפתורי הניווט נמצאים מחוץ לאזור המסך, ולכן מחברים להם את הפעולה פעם אחת כאן
-document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => { location.hash = b.dataset.go; });
 // כשיוצאים משדה הקלדה, מעדכנים את המסך אם נדחה עדכון בזמן ההקלדה
 $app.addEventListener("focusout", () => {
   if (renderPending) setTimeout(() => { if (renderPending) render(); }, 300);
@@ -260,7 +261,7 @@ async function refreshAll(force) {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
   // כשמקלידים בשדה, לא שולחים עדכונים שמשנים את הדף (כדי שהמקלדת לא תיסגר)
-  const typing = document.activeElement && $app.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  const typing = document.activeElement && $app.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
   if (typing && !force) return;
   // מרנדרים מחדש רק כשהמידע השתנה, כדי לא לאבד הקלדה
   const snap = r + JSON.stringify(r === "admin"
@@ -287,7 +288,7 @@ function render() {
   setNav();
   // לא בונים מחדש בזמן שמקלידים: זה סוגר את המקלדת בטלפון ומאבד את מה שנכתב
   const focused = document.activeElement;
-  if (focused && $app.contains(focused) && /^(INPUT|TEXTAREA)$/.test(focused.tagName)) { renderPending = true; return; }
+  if (focused && $app.contains(focused) && /^(INPUT|TEXTAREA|SELECT)$/.test(focused.tagName)) { renderPending = true; return; }
   renderPending = false;
   const r = route();
   const html = r === "admin" ? adminView() : r === "board" ? boardView() : gameView();
@@ -324,28 +325,33 @@ function playersHTML(players, total) {
   }).join("") + `</div>`;
 }
 
+
+const classLabels = {7:"ז׳",8:"ח׳",9:"ט׳"};
+function classLabel(c) {
+  const [g,n] = c.split("-");
+  return (classLabels[g] || "") + String(n || "");
+}
 function gameView() {
-  if (!pub) return `<section class="card"><p class="empty">טוען...</p></section>`;
-  if (pub.status === "none") return `<section class="card"><span class="tag">בקרוב</span><h2>המשחק עדיין לא נפתח</h2><p class="lead">המורה עוד לא הפעיל את המשחק. חכו רגע 🙂</p></section>`;
+  if (!pub) return `<section class="card"><p class="empty">${escapeHtml(joinErr || "טוען...")}</p><button class="btn ghost" id="retryBtn">נסה שוב</button></section>`;
   if (!pub.me) return joinView();
-  if (pub.status === "lobby") return lobbyView();
   if (pub.status === "ended") return endedView();
   if (pub.me.rank) return finishedView();
   if (pub.me.solved.every(Boolean)) return unlockView();
   return roomView();
 }
-
 function joinView() {
-  return `
-  <section class="card">
-    <span class="tag">שלום! 👋</span>
-    <h2>הצטרפו למשחק</h2>
-    <p class="lead">כתבו את קוד המשחק שהמורה הקרין, ואת השם שלכם.</p>
-    <label for="jcode">קוד המשחק</label>
-    <input id="jcode" class="field code" maxlength="6" autocomplete="off" value="${escapeHtml(joinForm.code)}" placeholder="ABC123">
+  const groups = [7,8,9].map(g => `<optgroup label="שכבה ${classLabels[g]}">${[1,2,3,4].map(n => {
+    const id = g + "-" + n;
+    return `<option value="${id}" ${joinForm.classId === id ? "selected" : ""}>${classLabel(id)}</option>`;
+  }).join("")}</optgroup>`).join("");
+  return `<section class="card">
+    <span class="tag">שלום! 👋</span><h2>הצטרפות לחדר הבריחה</h2>
+    <p class="lead">כתבו שם ובחרו את הכיתה שלכם. המשחק מתחיל מיד.</p>
     <label for="jname">השם שלכם</label>
-    <input id="jname" class="field" maxlength="20" autocomplete="off" value="${escapeHtml(joinForm.name)}" placeholder="למשל: נועה">
-    <div class="row"><button class="btn" id="joinBtn">להצטרפות</button></div>
+    <input id="jname" class="field" maxlength="40" autocomplete="given-name" value="${escapeHtml(joinForm.name)}" placeholder="למשל: נועה לוי">
+    <label for="jclass">הכיתה שלכם</label>
+    <select id="jclass" class="field"><option value="">בחרו כיתה</option>${groups}</select>
+    <div class="row"><button class="btn" id="joinBtn">התחלת המשחק 🚀</button></div>
     <div class="err">${escapeHtml(joinErr)}</div>
   </section>`;
 }
@@ -402,6 +408,7 @@ function roomView() {
     <p class="q">${escapeHtml(qq.q)}</p>
     <div class="opts">${opts}</div>`}
     ${fbHTML}
+    <div class="row"><button class="btn ghost" id="leaveBtn">יציאה מהמשחק במכשיר הזה</button></div>
   </section>`;
 }
 
@@ -462,70 +469,38 @@ function endedView() {
   </section>`;
 }
 
+
 function boardView() {
-  if (!pub || pub.status === "none") return `<section class="card"><h2>📺 לוח המשחק</h2><p class="empty">אין משחק פעיל כרגע.</p></section>`;
-  const code = pub.joinCode ? `<div class="bigcode">${pub.joinCode}</div><p class="lead" style="text-align:center">קוד המשחק לכניסה</p>` : "";
-  const pillClass = pub.status === "playing" ? "play" : pub.status === "ended" ? "end" : "";
-  const label = pub.status === "lobby" ? "ממתינים לתלמידים" : pub.status === "playing" ? "המשחק פעיל" : "המשחק הסתיים";
-  return `
-  <section class="card">
-    <span class="pill ${pillClass}">${label}</span>
-    <h2>${escapeHtml(pub.gradeName)}</h2>
-    ${code}
-    <div class="box">${playersHTML(pub.players, pub.totalQuestions)}</div>
-  </section>`;
+  return `<section class="card"><h2>חדר הבריחה</h2><p class="lead">כל תלמיד בוחר שם וכיתה ומתחיל מיד. התוצאות זמינות במסך המנהל.</p></section>`;
 }
-
 function adminView() {
-  if (!adminPin || !adminOk) {
-    return `
-    <section class="card">
-      <span class="tag">כניסת מנהל</span>
-      <h2>הזינו קוד מנהל</h2>
-      <label for="pin">קוד מנהל</label>
-      <input id="pin" class="field code" type="password" inputmode="numeric" maxlength="10" autocomplete="off">
-      <div class="row"><button class="btn blue" id="pinBtn">כניסה</button></div>
-      <div class="err">${escapeHtml(adminErr)}</div>
-    </section>`;
-  }
-  const st = adm || {};
-  const hasGame = st.status && st.status !== "none";
-  const grades = [7, 8, 9].map(g => `<button class="btn ${pickedGrade === g ? "" : "ghost"}" data-grade="${g}">${gradeNames[g]}</button>`).join("");
-  let controls = "";
-  if (st.status === "lobby") controls = `<button class="btn green" data-admin="start">▶ התחל משחק</button>`;
-  if (st.status === "playing") controls = `<button class="btn blue" data-admin="end">■ סיים משחק</button>`;
-  const status = !hasGame ? "אין משחק" : st.status === "lobby" ? "ממתינים לתלמידים" : st.status === "playing" ? "המשחק פעיל" : "המשחק הסתיים";
-  const pillClass = st.status === "playing" ? "play" : st.status === "ended" ? "end" : "";
-
-  const game = hasGame ? `
-    <div class="box">
-      <span class="pill ${pillClass}">${status}</span>
-      <h2 style="margin-top:8px">${escapeHtml(st.gradeName)}</h2>
-      <label>קוד הכניסה לתלמידים</label>
-      <div class="bigcode">${st.joinCode}</div>
-      <label>קוד המנעול הסופי (למורה בלבד)</label>
-      <div class="bigcode lock">${st.lockCode}</div>
-      <div class="row">${controls}</div>
-    </div>
-    <div class="box"><strong>התקדמות בזמן אמת (${st.players.length} תלמידים):</strong>${adminBoardHTML(st)}</div>`
-    : `<p class="lead" style="text-align:center">עוד לא נפתח משחק. בחרו כיתה ולחצו "צור משחק חדש".</p>`;
-
-  return `
-  <section class="card">
-    <span class="tag">מסך מנהל</span>
-    <h2>ניהול המשחק</h2>
-    <label>כיתה</label>
-    <div class="row" style="margin-top:6px">${grades}</div>
-    <div class="row"><button class="btn" data-admin="create">${hasGame ? "אפס וצור משחק חדש" : "צור משחק חדש"}</button>
-      ${hasGame ? `<button class="btn ghost" data-admin="logout">יציאה</button>` : ""}</div>
-    ${confirmReset ? `<p class="lead" style="text-align:center;color:#be123c;font-weight:700">לחצו שוב על האיפוס כדי לאשר. התלמידים יתחילו מחדש.</p>` : ""}
-    ${game}
-    <div class="err">${escapeHtml(adminErr)}</div>
-  </section>`;
+  if (!adminPin || !adminOk) return `<section class="card">
+    <span class="tag">ניהול</span><h2>כניסת מנהל</h2>
+    <label for="pin">סיסמת מנהל</label>
+    <input id="pin" class="field" type="password" autocomplete="current-password">
+    <div class="row"><button class="btn blue" id="pinBtn">כניסה לתוצאות</button></div>
+    <div class="err">${escapeHtml(adminErr)}</div></section>`;
+  const classes = adm?.classes || [];
+  const grades = [7,8,9].map(g => {
+    const group = classes.filter(c => c.grade === g);
+    const count = group.reduce((n,c) => n+c.players.length,0);
+    return `<div class="box"><h2>שכבה ${classLabels[g]} · ${count} תלמידים</h2>
+      ${group.map(c => `<details class="class-panel" ${selectedClass === c.classId ? "open" : ""} data-class-panel="${c.classId}">
+        <summary><strong>כיתה ${classLabel(c.classId)}</strong> · ${c.players.length} תלמידים</summary>
+        ${adminBoardHTML(c)}
+        ${c.players.length ? `<div class="row"><button class="btn ghost" data-reset-class="${c.classId}">${resetClass === c.classId ? "אישור מחיקת תוצאות הכיתה" : "איפוס תוצאות הכיתה"}</button></div>` : ""}
+      </details>`).join("")}
+    </div>`;
+  }).join("");
+  return `<section class="card"><span class="tag">מסך מנהל</span><h2>תוצאות לפי כיתה</h2>
+    <p class="lead">הנתונים מתעדכנים אוטומטית. פתחו כיתה כדי לראות התקדמות ותשובות.</p>
+    ${grades}<div class="row"><button class="btn ghost" id="adminLogout">יציאה מניהול</button></div>
+    <div class="err">${escapeHtml(adminErr)}</div></section>`;
 }
+let selectedClass = "", resetClass = "", openClass = "";
 
 function adminBoardHTML(st) {
-  if (!st.players.length) return `<p class="empty">עוד אין תלמידים. שתפו את קוד הכניסה.</p>`;
+  if (!st.players.length) return `<p class="empty">עדיין אין תלמידים בכיתה הזאת.</p>`;
   return `<div class="board">` + st.players.map((p, i) => {
     const solved = p.solved.filter(Boolean).length;
     const medal = p.rank ? (medals[p.rank - 1] || `#${p.rank}`) : (i + 1);
@@ -537,9 +512,10 @@ function adminBoardHTML(st) {
         ? `<button class="btn" data-kick="${escapeHtml(p.pid)}" style="background:#be123c">לחצו שוב לאישור הסרה</button>`
         : `<button class="btn ghost" data-kick-ask="${escapeHtml(p.pid)}">הסר מהמשחק</button>`}</div>
     </div>` : "";
-    return `<div class="prow" data-open="${escapeHtml(p.pid)}" style="cursor:pointer;flex-wrap:wrap">
+    return `<div class="prow" data-open="${escapeHtml(p.pid)}" data-cid="${st.classId}" style="cursor:pointer;flex-wrap:wrap">
       <div class="medal">${medal}</div>
       <div class="pname">${escapeHtml(p.name)}${p.rank ? ` <span class="finish">🔓 סיים</span>` : ""}</div>
+      <div class="pct" title="שאלות שנענו נכון">${p.progress.reduce((a,b)=>a+b,0)}/${st.totalQuestions} שאלות</div>
       <div class="pct" title="חדרים שנפתחו">${solved}/5</div>
       <div class="pct" title="ניסיונות שגויים">✗ ${p.attempts || 0}</div>
       ${detail}
@@ -549,11 +525,14 @@ function adminBoardHTML(st) {
 
 /* ---------- אירועים ---------- */
 function bindDynamic() {
-  const jc = document.getElementById("jcode"), jn = document.getElementById("jname");
-  if (jc) jc.oninput = () => { joinForm.code = jc.value.toUpperCase(); jc.value = joinForm.code; };
+
+  const jn = document.getElementById("jname"), jc = document.getElementById("jclass");
   if (jn) jn.oninput = () => { joinForm.name = jn.value; };
+  if (jc) jc.onchange = () => { joinForm.classId = jc.value; };
   const join = document.getElementById("joinBtn");
   if (join) join.onclick = onJoin;
+  const retry = document.getElementById("retryBtn");
+  if (retry) retry.onclick = () => refreshAll(true);
 
   document.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => onAnswer(Number(b.dataset.opt)));
   const nx = document.getElementById("fbNext");
@@ -570,35 +549,57 @@ function bindDynamic() {
   document.querySelectorAll("[data-admin]").forEach(b => b.onclick = () => adminAction(b.dataset.admin));
   document.querySelectorAll("[data-open]").forEach(r => r.onclick = (e) => {
     if (e.target.closest("button")) return;
-    openPid = openPid === r.dataset.open ? "" : r.dataset.open; kickPid = ""; render();
+    openPid = openPid === r.dataset.open ? "" : r.dataset.open; openClass = r.dataset.cid; selectedClass = openClass; kickPid = ""; render();
   });
+  document.querySelectorAll("[data-class-panel]").forEach(d => d.ontoggle = () => {
+    if (d.open) {
+      selectedClass = d.dataset.classPanel;
+      document.querySelectorAll("[data-class-panel]").forEach(other => { if (other !== d) other.open = false; });
+    } else if (selectedClass === d.dataset.classPanel) selectedClass = "";
+  });
+  document.querySelectorAll("[data-reset-class]").forEach(b => b.onclick = async () => {
+    const c = b.dataset.resetClass;
+    if (resetClass !== c) { resetClass = c; selectedClass = c; render(); return; }
+    try { await api("POST", {action:"reset",classId:c}, true); resetClass = ""; await refreshAdmin(); }
+    catch(e) { adminErr = e.message; }
+    render();
+  });
+  const logout = document.getElementById("adminLogout");
+  if (logout) logout.onclick = () => {
+    adminPin = ""; adminOk = false; adm = null;
+    sessionStorage.removeItem("escape-admin-pin"); render();
+  };
   document.querySelectorAll("[data-kick-ask]").forEach(b => b.onclick = (e) => { e.stopPropagation(); kickPid = b.dataset.kickAsk; render(); });
-  document.querySelectorAll("[data-kick]").forEach(b => b.onclick = (e) => { e.stopPropagation(); kickPlayer(b.dataset.kick); });
+  document.querySelectorAll("[data-kick]").forEach(b => b.onclick = (e) => { e.stopPropagation(); kickPlayer(b.dataset.kick, openClass); });
 }
 
-async function kickPlayer(pid) {
+async function kickPlayer(pid, classId) {
   adminErr = "";
   try {
-    await api("POST", { action: "kick", pid }, true);
+    await api("POST", { action: "kick", pid, classId }, true);
     openPid = ""; kickPid = "";
     await refreshAdmin();
   } catch (e) { adminErr = e.message; }
   render();
 }
 
+
 async function onJoin() {
-  // הערכים נשמרים בזיכרון בזמן ההקלדה, כך שגם אם המסך נבנה מחדש הם לא אובדים
-  const code = joinForm.code.trim().toUpperCase();
-  const name = joinForm.name.trim();
-  joinForm = { code, name };
+  const name = joinForm.name.trim(), chosen = joinForm.classId;
+    if (!name || !chosen) { document.activeElement?.blur(); joinErr = "צריך לכתוב שם ולבחור כיתה"; render(); return; }
+  const button = document.getElementById("joinBtn");
+  if (button) button.disabled = true;
   try {
-    const r = await api("POST", { action: "join", joinCode: code, name, pid });
-    pid = r.pid; localStorage.setItem("escape-pid", pid);
+    const r = await api("POST", {action:"join",name,classId:chosen,
+      pid:classId === chosen ? pid : null});
+    pid = r.pid; classId = chosen;
+    localStorage.setItem("escape-v3-pid",pid);
+    localStorage.setItem("escape-v3-class",classId);
     joinErr = "";
-    // מורידים את הפוקוס משדה הקלדה, אחרת המסך לא יתעדכן אחרי הכניסה
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (document.activeElement?.blur) document.activeElement.blur();
     await refreshPublic();
-  } catch (e) { joinErr = e.message; }
+  } catch(e) { joinErr = e.message; }
+  if (button) button.disabled = false;
   render();
 }
 
@@ -608,7 +609,7 @@ async function onAnswer(choice) {
   const room = solved.findIndex(x => !x);
   const q = pub.me.progress[room];
   try {
-    const r = await api("POST", { action: "answer", pid, room, q, choice });
+    const r = await api("POST", { action: "answer", classId, pid, room, q, choice });
     if (r.correct) {
       const roomDone = r.roomDone;
       fb = { why: r.why, roomDone, digit: r.digit, title: pub.rooms[room].title };
@@ -634,9 +635,12 @@ let kickPid = "";
 let pinValue = "";
 // יציאה מהמשחק הנוכחי: מוחקים את הזיהוי של התלמיד במכשיר ומחזירים למסך הכניסה
 async function onLeave() {
+  if (pub?.me && !pub.me.rank && !window.confirm("לצאת מהמשחק במכשיר הזה? התוצאה הנוכחית תישאר אצל המנהל.")) return;
   pid = null;
-  localStorage.removeItem("escape-pid");
-  joinForm = { code: "", name: "" };
+  localStorage.removeItem("escape-v3-pid");
+  localStorage.removeItem("escape-v3-class");
+  classId = "";
+  joinForm = { classId: "", name: "" };
   joinErr = "";
   lockGuess = ""; lockErr = ""; fb = null;
   await refreshPublic();
@@ -662,7 +666,7 @@ async function lockKey(k) {
   if (k === "go") {
     if (lockGuess.length !== 5) { lockErr = "צריך 5 ספרות"; render(); return; }
     try {
-      const r = await api("POST", { action: "unlock", pid, guess: lockGuess });
+      const r = await api("POST", { action: "unlock", classId, pid, guess: lockGuess });
       if (r.correct) { celebrate(); lockGuess = ""; lockErr = ""; await refreshPublic(); render(); }
       else { lockGuess = ""; lockShake = true; lockErr = "לא נכון, נסו שוב 🔍"; await refreshPublic(); render(); }
     } catch (e) { lockErr = e.message; render(); }

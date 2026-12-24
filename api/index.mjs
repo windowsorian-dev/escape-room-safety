@@ -1,7 +1,6 @@
 // שרת קטן לחדר הבריחה: שומר את המשחק המשותף ב-Upstash Redis (דרך Vercel).
 // התשובות נבדקות כאן בשרת, כך שהתלמידים לא רואים את התשובות הנכונות.
-import { Redis } from "@upstash/redis";
-import { randomUUID, randomFillSync } from "node:crypto";
+import { randomUUID, randomFillSync, timingSafeEqual } from "node:crypto";
 
 /* ===================== תוכן לפי כיתה ===================== */
 // לכל חדר שתי שאלות. צריך לענות נכון על שתיהן כדי לקבל את הספרה של החדר.
@@ -271,287 +270,228 @@ for (const [g, rooms] of Object.entries(EXTRA)) {
   rooms.forEach((list, i) => GRADES[g].rooms[i].qs.push(...list));
 }
 
-const JOIN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const KEY = "session";
+
 const ROOM_COUNT = 5;
-
-/* ===================== עזרה ===================== */
-// אחסון ב-Upstash Redis (דרך Vercel). המפתחות מגיעים ממשתני הסביבה שמוגדרים ב-Vercel
-const redis = new Redis({
-  url: process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL,
-  token: process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN,
+const CLASSES = [7, 8, 9].flatMap(grade => [1, 2, 3, 4].map(number => `${grade}-${number}`));
+const validClass = c => CLASSES.includes(c);
+const gradeOf = c => Number(c.split("-")[0]);
+const className = c => `${({7:"ז׳",8:"ח׳",9:"ט׳"})[gradeOf(c)]}–${c.split("-")[1]}`;
+// Upstash REST commands, using the built-in fetch available in Node 20+.
+const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+async function command(args) {
+  if (!redisUrl || !redisToken) throw new Error("Redis environment variables are missing");
+  const response = await fetch(redisUrl, {
+    method:"POST", headers:{authorization:"Bearer " + redisToken,"content-type":"application/json"},
+    body:JSON.stringify(args), cache:"no-store"
+  });
+  const data=await response.json();
+  if(!response.ok || data.error) throw new Error("Redis command failed");
+  return data.result;
+}
+function decode(value) {
+  if(value === null || value === undefined) return null;
+  try { return JSON.parse(value); } catch { return value; }
+}
+const redis = {
+  get:async k=>decode(await command(["GET",k])),
+  mget:async (...keys)=>(await command(["MGET",...keys])).map(decode),
+  set:async (k,v,opts)=>command(["SET",k,typeof v==="string"?v:JSON.stringify(v),
+    ...(opts?.nx?["NX"]:[]),...(opts?.ex?["EX",opts.ex]:[])]),
+  eval:async (script,keys,args)=>command(["EVAL",script,keys.length,...keys,...args])
+};
+const key = c => "escape-safety:v3:class:" + c;
+const json = (status, data) => new Response(JSON.stringify(data), {
+  status, headers: {"content-type":"application/json; charset=utf-8","cache-control":"no-store"}
 });
-const store = () => ({
-  get: async (k) => redis.get(k),          // Redis קורא ומפענח JSON אוטומטית
-  setJSON: async (k, v) => redis.set(k, v) // Redis שומר JSON אוטומטית
-});
-
+function isAdmin(headers) {
+  const expected = process.env.ADMIN_PIN;
+  const actual = headers.get("x-admin-pin") || "";
+  if (!expected) return false;
+  const a = Buffer.from(actual), b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a,b);
+}
 function rand(n, alphabet) {
-  const b = new Uint32Array(n);
-  randomFillSync(b);
+  const b = new Uint32Array(n); randomFillSync(b);
   return Array.from(b, v => alphabet[v % alphabet.length]).join("");
 }
 function makeLockCode() {
-  // 5 ספרות, בלי שלוש ספרות זהות ברצף
-  let c;
-  do { c = rand(5, "0123456789"); } while (/(\d)\1{2}/.test(c));
+  let c; do { c = rand(5,"0123456789"); } while (/(\d)\1{2}/.test(c));
   return c;
 }
-function newSession(grade) {
-  return {
-    id: randomUUID(),
-    grade: Number(grade),
-    joinCode: rand(6, JOIN_ALPHABET),
-    lockCode: makeLockCode(),
-    status: "lobby",      // lobby -> playing -> ended
-    createdAt: Date.now(),
-    players: {},          // pid -> { name, joinedAt, solved:[bool x5], progress:[מספר שאלות שנפתרו לכל חדר], attempts, rank }
-    finished: []          // pids לפי סדר סיום
-  };
-}
-function json(statusCode, obj) {
-  return new Response(JSON.stringify(obj), {
-    status: statusCode,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
-  });
-}
-function isAdmin(headers) {
-  const pin = (headers && headers["x-admin-pin"]) || "";
-  return pin === (process.env.ADMIN_PIN || "1234");
+function newSession(c) {
+  return {id:randomUUID(), grade:gradeOf(c), classId:c, status:"playing",
+    lockCode:makeLockCode(), createdAt:Date.now(), players:{}, finished:[]};
 }
 function totalQuestions(grade) {
-  return GRADES[grade].rooms.reduce((sum, r) => sum + r.qs.length, 0);
+  return GRADES[grade].rooms.reduce((sum,r) => sum+r.qs.length,0);
 }
 function shuffle(arr) {
-  const b = new Uint32Array(arr.length);
-  randomFillSync(b);
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = b[i] % (i + 1);
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+  const b = new Uint32Array(arr.length); randomFillSync(b);
+  for (let i=arr.length-1;i>0;i--) {
+    const j=b[i]%(i+1); [arr[i],arr[j]]=[arr[j],arr[i]];
   }
   return arr;
 }
-function buildPerms(grade) {
-  const perms = {};
-  GRADES[grade].rooms.forEach((r, i) => r.qs.forEach((qq, j) => {
-    perms[`${i}-${j}`] = shuffle([...Array(qq.o.length).keys()]);
+function newPlayer(name,grade) {
+  const perms={};
+  GRADES[grade].rooms.forEach((r,i) => r.qs.forEach((q,j) => {
+    perms[`${i}-${j}`]=shuffle([...q.o.keys()]);
   }));
-  return perms;
+  return {name,perms,joinedAt:Date.now(),solved:Array(ROOM_COUNT).fill(false),
+    progress:Array(ROOM_COUNT).fill(0),attempts:0,log:[],rank:null};
 }
-// מחזיר לכל מיקום תצוגה את האפשרות המקורית. בלי סדר שמור (משחק ישן) הסדר נשאר כמו שהוא
-function permOf(p, grade, i, j) {
-  return (p.perms && p.perms[`${i}-${j}`]) || [...Array(GRADES[grade].rooms[i].qs[j].o.length).keys()];
+function permOf(p,grade,i,j) {
+  return p.perms?.[`${i}-${j}`] || [...GRADES[grade].rooms[i].qs[j].o.keys()];
 }
-function pushLog(p, entry) {
-  p.log = p.log || [];
-  p.log.push({ t: Date.now(), ...entry });
-  if (p.log.length > 300) p.log.splice(0, p.log.length - 300);
+function pushLog(p,entry) {
+  p.log.push({t:Date.now(),...entry});
+  if(p.log.length>300) p.log.splice(0,p.log.length-300);
 }
-function newPlayer(name, grade) {
-  return {
-    name,
-    perms: buildPerms(grade),   // סדר תשובות אישי לכל תלמיד, כך שלכל אחד יש סדר שונה
-    joinedAt: Date.now(),
-    solved: Array(ROOM_COUNT).fill(false),
-    progress: Array(ROOM_COUNT).fill(0),
-    attempts: 0,
-    log: [],
-    rank: null
-  };
+function publicView(s,pid) {
+  const p=s?.players[pid];
+  if(!s || !p) return {status:"none",me:null};
+  const grade=s.grade, g=GRADES[grade];
+  const players=Object.values(s.players).map(p => ({
+    name:p.name, solved:p.solved.filter(Boolean).length,
+    answered:p.progress.reduce((a,b)=>a+b,0),rank:p.rank,joinedAt:p.joinedAt
+  })).sort((a,b)=>a.rank && b.rank ? a.rank-b.rank :
+    a.rank ? -1 : b.rank ? 1 : b.answered-a.answered || a.joinedAt-b.joinedAt);
+  return {sessionId:s.id,status:s.status,grade,classId:s.classId,gradeName:g.name,
+    totalQuestions:totalQuestions(grade),
+    rooms:g.rooms.map(r=>({icon:r.icon,title:r.title,story:r.story,count:r.qs.length})),
+    players,me:{name:p.name,
+      rooms:g.rooms.map((r,i)=>({qs:r.qs.map((q,j)=>({q:q.q,o:permOf(p,grade,i,j).map(k=>q.o[k])}))})),
+      solved:p.solved,progress:p.progress,answered:p.progress.reduce((a,b)=>a+b,0),
+      attempts:p.attempts,digits:p.solved.map((ok,i)=>ok?s.lockCode[i]:null),rank:p.rank}};
 }
-function publicView(s, pid) {
-  if (!s) return { status: "none" };
-  const g = GRADES[s.grade];
-  const total = totalQuestions(s.grade);
-  const players = Object.entries(s.players)
-    .map(([, p]) => ({
-      name: p.name,
-      solved: p.solved.filter(Boolean).length,
-      answered: p.progress.reduce((a, b) => a + b, 0),
-      rank: p.rank,
-      joinedAt: p.joinedAt
-    }))
-    .sort((a, b) => (a.rank && b.rank) ? a.rank - b.rank : (a.rank ? -1 : b.rank ? 1 : (b.solved - a.solved) || (a.joinedAt - b.joinedAt)));
-  const p = pid && s.players[pid];
-  return {
-    sessionId: s.id,
-    status: s.status,
-    grade: s.grade,
-    gradeName: g.name,
-    joinCode: s.status === "lobby" ? s.joinCode : undefined,
-    totalQuestions: total,
-    rooms: g.rooms.map(r => ({
-      icon: r.icon, title: r.title, story: r.story, count: r.qs.length
-    })),
-    players,
-    me: p ? {
-      name: p.name,
-      rooms: g.rooms.map((r, i) => ({
-        qs: r.qs.map((qq, j) => ({ q: qq.q, o: permOf(p, s.grade, i, j).map(k => qq.o[k]) }))
-      })),
-      solved: p.solved,
-      progress: p.progress,
-      answered: p.progress.reduce((a, b) => a + b, 0),
-      attempts: p.attempts,
-      digits: p.solved.map((ok, i) => ok ? s.lockCode[i] : null),
-      rank: p.rank
-    } : null
-  };
+function adminView(c,s) {
+  const grade=gradeOf(c);
+  return {classId:c, className:className(c), grade, status:s?.status || "none",
+    totalQuestions:totalQuestions(grade),
+    players:Object.entries(s?.players || {}).map(([pid,p])=>({
+      pid,name:p.name,solved:p.solved,progress:p.progress,rank:p.rank,joinedAt:p.joinedAt,
+      attempts:p.attempts,log:p.log || []
+    })).sort((a,b)=>a.rank && b.rank ? a.rank-b.rank : a.rank ? -1 : b.rank ? 1 :
+      b.progress.reduce((x,y)=>x+y,0)-a.progress.reduce((x,y)=>x+y,0) || a.joinedAt-b.joinedAt)};
 }
-function adminView(s) {
-  if (!s) return { status: "none" };
-  const g = GRADES[s.grade];
-  const players = Object.entries(s.players).map(([pid, p]) => ({
-    pid, name: p.name, solved: p.solved, progress: p.progress, rank: p.rank,
-    joinedAt: p.joinedAt, attempts: p.attempts, log: p.log || []
-  })).sort((a, b) => (a.rank && b.rank) ? a.rank - b.rank : (a.rank ? -1 : b.rank ? 1 : a.joinedAt - b.joinedAt));
-  return {
-    sessionId: s.id, status: s.status, grade: s.grade, gradeName: g.name,
-    joinCode: s.joinCode, lockCode: s.lockCode, players,
-    rooms: g.rooms.map(r => ({ icon: r.icon, title: r.title }))
-  };
+// Serialize writes per class so simultaneous student answers do not overwrite each other.
+async function withClassLock(c,fn) {
+  const lock=key(c)+":lock", token=randomUUID();
+  let acquired=false;
+  for(let i=0;i<80;i++) {
+    if(await redis.set(lock,token,{nx:true,ex:30})) {acquired=true;break;}
+    await new Promise(r=>setTimeout(r,50+Math.random()*80));
+  }
+  if(!acquired) return json(503,{error:"הכיתה עמוסה כרגע, נסו שוב"});
+  try {return await fn();}
+  finally {
+    try {
+      await redis.eval("if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",[lock],[token]);
+    } catch(err) { console.error("Lock release failed",err); }
+  }
 }
-
-/* ===================== נקודת כניסה ===================== */
-// נקודת כניסה ל-Vercel (Web Request -> Response). הנתיב /api נקבע לפי שם הקובץ api/index.mjs
-export default {
+const webHandler = {
   async fetch(req) {
-    const event = {
-      httpMethod: req.method,
-      queryStringParameters: Object.fromEntries(new URL(req.url).searchParams),
-      headers: Object.fromEntries(req.headers),
-      body: await req.text()
-    };
-    return handle(event);
+    try {
+      const url=new URL(req.url), q=url.searchParams;
+      if(req.method==="GET") {
+        if(q.has("admin")) {
+          if(!isAdmin(req.headers)) return json(401,{error:"קוד מנהל שגוי"});
+          const sessions=await redis.mget(...CLASSES.map(key));
+          return json(200,{classes:CLASSES.map((c,i)=>adminView(c,sessions[i]))});
+        }
+        const c=q.get("class"), pid=q.get("pid");
+        if(!validClass(c) || !pid) return json(200,{status:"none",me:null});
+        return json(200,publicView(await redis.get(key(c)),pid));
+      }
+      if(req.method!=="POST") return json(405,{error:"שיטה לא נתמכת"});
+      let b; try {b=await req.json();} catch {return json(400,{error:"בקשה לא תקינה"});}
+      if(!b || !validClass(b.classId)) return json(400,{error:"בחרו שכבה וכיתה"});
+      const c=b.classId;
+      if(["kick","reset"].includes(b.action) && !isAdmin(req.headers))
+        return json(401,{error:"קוד מנהל שגוי"});
+      if(!["join","answer","unlock","kick","reset"].includes(b.action))
+        return json(400,{error:"פעולה לא מוכרת"});
+      return await withClassLock(c,async()=>{
+        let s=await redis.get(key(c));
+        if(b.action==="reset") {
+          await redis.set(key(c),newSession(c));
+          return json(200,{ok:true});
+        }
+        if(b.action==="join") {
+          const name=String(b.name || "").trim().slice(0,40);
+          if(!name) return json(400,{error:"צריך לכתוב שם"});
+          s=s || newSession(c);
+          if(b.pid && s.players[b.pid] && s.players[b.pid].name===name)
+            return json(200,{pid:b.pid});
+          // Same name in the same class can be shared by different students.
+          const pid=randomUUID();
+          s.players[pid]=newPlayer(name,s.grade);
+          await redis.set(key(c),s);
+          return json(200,{pid});
+        }
+        if(!s) return json(400,{error:"המשחק לא נמצא, התחברו מחדש"});
+        if(b.action==="kick") {
+          if(!Object.hasOwn(s.players,b.pid)) return json(400,{error:"תלמיד לא נמצא"});
+          delete s.players[b.pid]; s.finished=s.finished.filter(x=>x!==b.pid);
+          s.finished.forEach((id,i)=>s.players[id].rank=i+1);
+          await redis.set(key(c),s); return json(200,{ok:true});
+        }
+        const p=Object.hasOwn(s.players,b.pid || "") ? s.players[b.pid] : null;
+        if(!p) return json(400,{error:"צריך להצטרף למשחק מחדש"});
+        if(b.action==="answer") {
+          const room=Number(b.room), qi=Number(b.q), choice=Number(b.choice);
+          const r=GRADES[s.grade].rooms[room];
+          if(!Number.isInteger(room) || room<0 || !r || !Number.isInteger(qi) ||
+             p.solved[room] || qi!==p.progress[room] || room!==p.solved.findIndex(x=>!x))
+            return json(400,{error:"השאלה כבר נענתה, רעננו את הדף"});
+          const q=r.qs[qi], order=permOf(p,s.grade,room,qi);
+          if(!q || !Number.isInteger(choice) || choice<0 || choice>=order.length)
+            return json(400,{error:"תשובה לא תקינה"});
+          const orig=order[choice], correct=orig===q.a;
+          pushLog(p,{room:r.title,q:q.q,picked:q.o[orig],ok:correct});
+          let roomDone=false;
+          if(correct) {
+            p.progress[room]++;
+            roomDone=p.progress[room]>=r.qs.length;
+            if(roomDone) p.solved[room]=true;
+          } else p.attempts++;
+          await redis.set(key(c),s);
+          return json(200,{correct,why:correct?q.why:undefined,roomDone,
+            digit:roomDone?s.lockCode[room]:null,attempts:p.attempts});
+        }
+        if(!p.solved.every(Boolean)) return json(400,{error:"קודם פותחים את כל החדרים"});
+        if(p.rank) return json(200,{correct:true,rank:p.rank});
+        const correct=String(b.guess)===s.lockCode;
+        pushLog(p,{room:"המנעול הסופי",q:"הקוד הסופי",picked:String(b.guess).slice(0,5),ok:correct});
+        if(correct) {s.finished.push(b.pid);p.rank=s.finished.length;} else p.attempts++;
+        await redis.set(key(c),s);
+        return json(200,{correct,rank:p.rank,attempts:p.attempts});
+      });
+    } catch(err) {
+      console.error(err);
+      return json(500,{error:"שגיאה בשרת. בדקו את הגדרות האחסון ונסו שוב."});
+    }
   }
 };
-
-async function handle(event) {
-  try {
-    // Redis הוא עקבי בקריאה אחרי כתיבה, לכן אין צורך בקריאה "חזקה" מיוחדת
-    const s = await store().get(KEY);
-
-    if (event.httpMethod === "GET") {
-      const q = event.queryStringParameters || {};
-      if (q.admin) {
-        if (!isAdmin(event.headers)) return json(401, { error: "קוד מנהל שגוי" });
-        return json(200, adminView(s));
-      }
-      return json(200, publicView(s, q.pid));
-    }
-
-    if (event.httpMethod !== "POST") return json(405, { error: "שיטה לא נתמכת" });
-
-    let body;
-    try { body = JSON.parse(event.body || "{}"); }
-    catch { return json(400, { error: "בקשה לא תקינה" }); }
-
-    /* ---- פעולות מנהל ---- */
-    if (["create", "start", "end", "kick"].includes(body.action)) {
-      if (!isAdmin(event.headers)) return json(401, { error: "קוד מנהל שגוי" });
-
-      if (body.action === "create") {
-        if (!GRADES[body.grade]) return json(400, { error: "בחרו כיתה: ז׳, ח׳ או ט׳" });
-        await store().setJSON(KEY, newSession(body.grade));
-        return json(200, { ok: true });
-      }
-      if (!s) return json(400, { error: "אין משחק פעיל. צרו משחק חדש." });
-
-      if (body.action === "kick") {
-        const id = body.pid;
-        if (!s.players[id]) return json(400, { error: "תלמיד לא נמצא" });
-        delete s.players[id];
-        s.finished = s.finished.filter(x => x !== id);
-        s.finished.forEach((x, i) => { s.players[x].rank = i + 1; });
-        await store().setJSON(KEY, s);
-        return json(200, { ok: true });
-      }
-      if (body.action === "start") s.status = "playing";
-      if (body.action === "end") s.status = "ended";
-      await store().setJSON(KEY, s);
-      return json(200, { ok: true });
-    }
-
-    /* ---- פעולות תלמיד ---- */
-    if (body.action === "join") {
-      const code = String(body.joinCode || "").trim().toUpperCase();
-      if (!s || s.joinCode !== code) return json(400, { error: "קוד המשחק לא נכון" });
-      if (s.status === "ended") return json(400, { error: "המשחק הסתיים" });
-      const name = String(body.name || "").trim().slice(0, 20);
-      if (!name) return json(400, { error: "צריך לכתוב שם" });
-
-      // אסור שני תלמידים יהיו באותו שם במשחק. מי שחוזר מאותו מכשיר (אותו pid) מותר לו
-      const taken = Object.entries(s.players).some(([id, p]) => id !== body.pid && p.name.trim().toLowerCase() === name.toLowerCase());
-      if (taken) return json(400, { error: "השם הזה כבר תפוס במשחק, בחרו שם אחר" });
-
-      let pid = body.pid && s.players[body.pid] ? body.pid : null;
-      if (!pid) {
-        pid = randomUUID();
-        s.players[pid] = newPlayer(name, s.grade);
-      } else {
-        s.players[pid].name = name;
-      }
-      await store().setJSON(KEY, s);
-      return json(200, { pid });
-    }
-
-    if (body.action === "answer") {
-      const p = s && s.players[body.pid];
-      if (!p) return json(400, { error: "צריך להצטרף למשחק מחדש" });
-      if (s.status !== "playing") return json(400, { error: s.status === "ended" ? "המשחק הסתיים" : "המשחק עדיין לא התחיל" });
-      const room = Number(body.room);
-      const qi = Number(body.q);
-      const r = GRADES[s.grade].rooms[room];
-      if (!r) return json(400, { error: "חדר לא קיים" });
-      // רק השאלה הבאה בחדר נחשבת. שאלה שכבר נפתרה לא נבדקת שוב
-      if (p.solved[room] || qi !== p.progress[room]) return json(400, { error: "השאלה כבר נפתרה, רעננו את הדף" });
-      const question = r.qs[qi];
-      if (!question) return json(400, { error: "שאלה לא קיימת" });
-
-      // התשובה שנבחרה היא מיקום בתצוגה. ממירים למיקום המקורי כדי לבדוק נכון
-      const orig = permOf(p, s.grade, room, qi)[Number(body.choice)];
-      const okAnswer = orig === question.a;
-      pushLog(p, { room: r.title, q: question.q, picked: question.o[orig], ok: okAnswer });
-      if (okAnswer) {
-        p.progress[room] = qi + 1;
-        const roomDone = p.progress[room] >= r.qs.length;
-        if (roomDone) p.solved[room] = true;
-        await store().setJSON(KEY, s);
-        return json(200, {
-          correct: true,
-          why: question.why,
-          roomDone,
-          digit: roomDone ? s.lockCode[room] : null
-        });
-      }
-      p.attempts += 1;
-      await store().setJSON(KEY, s);
-      return json(200, { correct: false, attempts: p.attempts });
-    }
-
-    if (body.action === "unlock") {
-      const p = s && s.players[body.pid];
-      if (!p) return json(400, { error: "צריך להצטרף למשחק מחדש" });
-      if (s.status !== "playing") return json(400, { error: "המשחק לא פעיל" });
-      if (!p.solved.every(Boolean)) return json(400, { error: "קודם פותחים את כל החדרים" });
-      if (p.rank) return json(200, { correct: true, rank: p.rank });
-      const okCode = String(body.guess) === s.lockCode;
-      pushLog(p, { room: "המנעול הסופי", q: "הקוד הסופי", picked: String(body.guess), ok: okCode });
-      if (okCode) {
-        s.finished.push(body.pid);
-        p.rank = s.finished.length;
-        await store().setJSON(KEY, s);
-        return json(200, { correct: true, rank: p.rank });
-      }
-      p.attempts += 1;
-      await store().setJSON(KEY, s);
-      return json(200, { correct: false, attempts: p.attempts });
-    }
-
-    return json(400, { error: "פעולה לא מוכרת" });
-  } catch (err) {
-    console.error(err);
-    // מציגים את הסיבה האמיתית כדי שאפשר יהיה לאבחן בלי לחפש בלוגים
-    return json(500, { error: "שגיאה בשרת: " + (err && err.message ? err.message : String(err)) });
+// Vercel's Node.js function entry point also accepts a Node request and response.
+export default async function handler(req,res) {
+  if (!res && req instanceof Request) return webHandler.fetch(req);
+  const headers=new Headers();
+  for (const [name,value] of Object.entries(req.headers || {})) {
+    if (value !== undefined) headers.set(name,Array.isArray(value)?value.join(", "):String(value));
   }
+  let body;
+  if(req.method !== "GET" && req.method !== "HEAD") {
+    if(req.body !== undefined) body=typeof req.body === "string" ? req.body : JSON.stringify(req.body);
+    else { const chunks=[]; for await(const chunk of req) chunks.push(Buffer.from(chunk)); body=Buffer.concat(chunks); }
+  }
+  const request=new Request(new URL(req.url || "/api","https://localhost"),{
+    method:req.method,headers,...(body !== undefined ? {body} : {})
+  });
+  const response=await webHandler.fetch(request);
+  res.statusCode=response.status;
+  response.headers.forEach((value,name)=>res.setHeader(name,value));
+  res.end(Buffer.from(await response.arrayBuffer()));
 }
