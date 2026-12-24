@@ -19,7 +19,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;fl
 h1{font-size:1.3rem;margin:0;font-weight:800;line-height:1.2}
 .sub{margin:0;opacity:.75;font-size:.92rem}
 nav{display:flex;gap:8px;flex-wrap:wrap}
-.nav-btn{font:inherit;font-weight:700;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px 14px;min-height:42px;cursor:pointer}
+.nav-btn{font:inherit;font-weight:700;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:8px 14px;min-height:42px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 .nav-btn.on{background:#fff;color:var(--ink)}
 .card{background:#fff;border-radius:var(--r);padding:26px 24px;margin-top:18px;border:1px solid rgba(20,39,78,.08);box-shadow:0 12px 32px rgba(5,12,30,.25);animation:fadeUp .35s ease both}
 @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -181,9 +181,9 @@ button:focus-visible{outline:2px solid #6366f1;outline-offset:2px}
       </div>
     </div>
     <nav>
-      <button class="nav-btn" data-go="#game">🎮 משחק</button>
+      <a class="nav-btn" data-go="#game" href="#game">🎮 משחק</a>
       
-      <button class="nav-btn" data-go="#admin">🛡️ מנהל</button>
+      <a class="nav-btn" data-go="#admin" href="#admin">🛡️ מנהל</a>
     </nav>
   </header>
   <main id="app" aria-live="polite"></main>
@@ -245,7 +245,12 @@ function route() { return (location.hash || "#game").replace("#", ""); }
 function setNav() {
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("on", b.dataset.go === "#" + route()));
 }
-window.addEventListener("hashchange", () => { setNav(); refreshAll(true); });
+window.addEventListener("hashchange", () => {
+  if ($app.contains(document.activeElement)) document.activeElement.blur();
+  setNav();
+  render();
+  refreshAll(true);
+});
 // כשיוצאים משדה הקלדה, מעדכנים את המסך אם נדחה עדכון בזמן ההקלדה
 $app.addEventListener("focusout", () => {
   if (renderPending) setTimeout(() => { if (renderPending) render(); }, 300);
