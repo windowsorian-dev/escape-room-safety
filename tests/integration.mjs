@@ -24,7 +24,6 @@ await new Promise(r=>server.listen(0,"127.0.0.1",r));
 try {
   process.env.UPSTASH_REDIS_REST_URL="http://127.0.0.1:"+server.address().port;
   process.env.UPSTASH_REDIS_REST_TOKEN="test";
-  process.env.ADMIN_PIN="test-admin-secret";
   const {default:api}=await import("../api/index.mjs");
   async function call(body,query="",pin="") {
     const response=await api(new Request("http://test/api"+query,{
@@ -45,7 +44,7 @@ try {
   const view=(await call(null,"?class=7-1&pid="+pid)).data;
   assert.equal(view.status,"playing");assert.equal(view.grade,7);
   assert.equal(view.me.rooms.length,5);assert.equal(view.players.length,12);
-  const admin=(await call(null,"?admin=1","test-admin-secret")).data;
+  const admin=(await call(null,"?admin=1","191312")).data;
   assert.equal(admin.classes.length,12);
   assert.equal(admin.classes.find(c=>c.classId==="7-1").players.length,12);
   assert.equal(admin.classes.find(c=>c.classId==="8-1").players.length,1);
@@ -59,9 +58,9 @@ try {
   assert.equal((await call({action:"answer",classId:"7-1",pid,room:0,q:0,choice})).data.correct,true);
   assert.equal((await call({action:"answer",classId:"7-1",pid,room:0,q:0,choice})).status,400);
   assert.equal((await call(null,"?class=7-1&pid="+pid)).data.me.answered,1);
-  assert.equal((await call({action:"reset",classId:"7-1"},"","test-admin-secret")).status,200);
+  assert.equal((await call({action:"reset",classId:"7-1"},"","191312")).status,200);
   assert.equal((await call(null,"?class=7-1&pid="+pid)).data.me,null);
-  assert.equal((await call(null,"?admin=1","test-admin-secret")).data.classes.find(c=>c.classId==="8-1").players.length,1);
+  assert.equal((await call(null,"?admin=1","191312")).data.classes.find(c=>c.classId==="8-1").players.length,1);
   const html=await readFile(new URL("../public/index.html",import.meta.url),"utf8");
   new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
   console.log("Passed: class isolation, concurrent joins, answers, admin authorization, reset and frontend syntax.");
